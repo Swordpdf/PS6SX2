@@ -1,0 +1,24 @@
+# build outputs
+*.o
+*.a
+*.elf
+*.bin
+*.log
+builds/
+__pycache__/
+# generated pictures (page/make_*.py, core/shelftest)
+*.rgba
+page/out/
+page/shelf/
+core/shelftest/harness
+core/shelftest/*.png
+core/shelftest/*.jpg
+core/shelftest/*.ttf
+# never in this repository: games, BIOS dumps, memory cards, Lossless Scaling
+*.iso
+*.chd
+*.cso
+*.ps2
+bios/
+Lossless.dll
+lossless.bin

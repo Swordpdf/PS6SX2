@@ -1,0 +1,746 @@
+diff --git a/native/m3b2/alloc_shared.h b/native/m3b2/alloc_shared.h
+index 01d5a93..dfb3716 100644
+--- a/native/m3b2/alloc_shared.h
++++ b/native/m3b2/alloc_shared.h
+@@ -89,4 +89,9 @@ struct alloc_shared {
+     uint64_t fn_thread_name; /* int sceKernelGetThreadName(uint32_t tid, char *name) */
+     uint64_t fn_soc_clock;   /* int sceKernelGetSocClock(uint32_t domains[32]) - [20] = GPU MHz */
+     uint64_t fn_soc_power;   /* int sceKernelGetSocPowerConsumption(uint32_t raw[28]) - mW in raw[lane * 3] */
++    /* ps6sx2 (m3b3/tvcard.inc): the in-game console's sound, resolved by name in the game's libraries (0 = not loaded there).
++       Appended: every field above keeps its offset (the struct stays far inside its page at VA_DATA). */
++    uint64_t fn_audio_open;   /* int sceAudioOutOpen(int user, int type, int index, uint32_t len, uint32_t freq, uint32_t param) */
++    uint64_t fn_audio_output; /* int sceAudioOutOutput(int handle, const void *p) */
++    uint64_t fn_initial_user; /* int sceUserServiceGetInitialUser(int *user) */
+ };
+diff --git a/native/m3b3/build-lsfg.sh b/native/m3b3/build-lsfg.sh
+index d03781e..4da76d1 100644
+--- a/native/m3b3/build-lsfg.sh
++++ b/native/m3b3/build-lsfg.sh
+@@ -61,6 +61,12 @@ cp "$VK/lib/libpsbc_driver.ps5.a" "$O/driver/libpsbc_driver.ps5.a"
+ for a in "$O/driver/libps5vk.ps5.a" "$O/driver/libpsbc_driver.ps5.a"; do
+   "$OBJCOPY" --redefine-sym open=ps5fg_log_open --redefine-sym fopen=ps5fg_log_fopen "$a"
+ done
++# DRV_OBJCOPY_EXTRA: more objcopy options for the driver copy (ps6sx2 plan D: --globalize-symbol for the pool's
++# counters, which the in-game console's GS reads to size its own slice of GPU memory)
++if [ -n "${DRV_OBJCOPY_EXTRA:-}" ]; then
++  # shellcheck disable=SC2086
++  "$OBJCOPY" $DRV_OBJCOPY_EXTRA "$O/driver/libps5vk.ps5.a"
++fi
+ # Mesa's format unit-test table (util_format_test_cases, 2.9 MiB of read-only data in u_format_tests): nothing in the
+ # module uses it, but the whole-archive link below pulls it in. Out of the copy (V0.10 TEST 5U: it is what took the
+ # module past its 32 MiB region from TEST 5M on). An archive without it is left as it is.
+diff --git a/native/m3b3/build-m3b3c.sh b/native/m3b3/build-m3b3c.sh
+index 6e1b739..aaf5cb8 100644
+--- a/native/m3b3/build-m3b3c.sh
++++ b/native/m3b3/build-m3b3c.sh
+@@ -27,7 +27,7 @@ echo "build-m3b3c: G6_ZEROCOPY=$G6_ZEROCOPY, driver $VK"
+ 
+ # 1. build the module (build-lsfg.sh -> /tmp/g6mod/lsfg/mod-native.elf)
+ bash "$HERE/setup.sh" > /dev/null
+-bash "$HERE/build-lsfg.sh" > /dev/null
++bash "$HERE/build-lsfg.sh" 2>&1 | grep -E "error" | head -20 || true
+ 
+ # 2. embed the module as a raw binary object (symbols _binary_vk_bin_start/_end; relative path avoids the /tmp/ prefix)
+ cp /tmp/g6mod/lsfg/mod-native.elf "$HERE/vk.bin"
+diff --git a/native/m3b3/dcbprobe.inc b/native/m3b3/dcbprobe.inc
+index 37d470c..fa87df7 100644
+--- a/native/m3b3/dcbprobe.inc
++++ b/native/m3b3/dcbprobe.inc
+@@ -1290,11 +1290,13 @@ static void dcbp_ui_scan(void)
+ }
+ 
+ #include "thunt.inc" /* probe 12: the game's memory searched for descriptor words (/data/ps5-fg/switches/thunt.txt) */
++#include "tvcard.inc" /* ps6sx2: our picture on the in-game console's screen (/data/ps5-fg/switches/tvcard) */
+ 
+ /* with the live switches (the worker): arm on the switch, write the dump once it is captured */
+ static void dcbp_poll(void)
+ {
+     thunt_poll();
++    tvcard_poll();
+     /* the cached switch (no /data I/O on the worker); cleared through the cache, the housekeeping thread removes it */
+     if (g_dcbp_state == 0 && sw_on(DCBP_FLAG))
+     {
+diff --git a/native/m3b3/heap.cpp b/native/m3b3/heap.cpp
+index 740fd27..015a20f 100644
+--- a/native/m3b3/heap.cpp
++++ b/native/m3b3/heap.cpp
+@@ -13,6 +13,7 @@
+ #include <cstring>
+ #include <fcntl.h>
+ #include <unistd.h>
++#include <pthread.h>
+ 
+ #define LSFG_LARGE_MIN   (256u * 1024u)     /* >= this -> direct memory */
+ #define LSFG_CHUNK       (64u * 1024u * 1024u)
+@@ -62,7 +63,9 @@ static int g_kernel_cap = LSFG_MAX_CHUNKS;   /* test aid: /data/ps5-fg/switches/
+ /* every direct block handed out: ptr, the size asked for (realloc copies that much), its capacity
+  * (what it can be reused for) and whether it is free for reuse. A block must ALWAYS be recorded here:
+  * free() of an unrecorded pointer goes to the system allocator, which must never see a direct block. */
+-#define LSFG_MAX_LARGE 512
++/* ps6sx2 12-12 (tvgs8): 512 were all taken - 466 by start-up's tiny blocks (now the boot area below) - and a second GS
++ * found none left ("Memory allocation failed" in GrowBuffer, a 313 KiB vertex buffer) with a whole chunk still free */
++#define LSFG_MAX_LARGE 4096
+ struct large_rec { void *ptr; size_t size; size_t cap; bool freed; };
+ static large_rec g_large[LSFG_MAX_LARGE];
+ static int g_nlarge = 0;
+@@ -123,16 +126,17 @@ static void heap_unlock(void)
+ static int32_t g_kernel_alloc_rc = 0, g_kernel_map_rc = 0;
+ static int g_kernel_tries = 0;
+ 
+-static void *record_new(void *p, size_t size)
++static void *record_new(void *p, size_t size, size_t cap)
+ {
+     g_large[g_nlarge].ptr = p;
+     g_large[g_nlarge].size = size;
+-    g_large[g_nlarge].cap = size;
++    g_large[g_nlarge].cap = cap;
+     g_large[g_nlarge].freed = false;
+     g_nlarge++;
+     return p;
+ }
+ 
++static size_t lsfg_page_up(size_t n) { return (n + LSFG_PAGE - 1) & ~(size_t)(LSFG_PAGE - 1); }
+ static void *direct_alloc_locked(size_t size, size_t align)
+ {
+     if (size == 0)
+@@ -150,9 +154,22 @@ static void *direct_alloc_locked(size_t size, size_t align)
+             best = i;
+     }
+     if (best >= 0) {
+-        g_large[best].freed = false;
+-        g_large[best].size = size;
+-        return g_large[best].ptr;
++        large_rec *const r = &g_large[best];
++        /* ps6sx2 12-12: a block much bigger than asked for is split, the rest stays free (best fit alone gave a closed
++         * GS's 32 MiB vertex buffer to the next GS's 16 MiB memory, and its 32 MiB then needed new space) */
++        const size_t keep = lsfg_page_up(size);
++        if (r->cap >= keep + LSFG_LARGE_MIN && g_nlarge < LSFG_MAX_LARGE &&
++            (((uintptr_t)r->ptr + keep) & (LSFG_PAGE - 1)) == 0) {
++            large_rec *const t = &g_large[g_nlarge++];
++            t->ptr = (uint8_t *)r->ptr + keep;
++            t->size = 0;
++            t->cap = r->cap - keep;
++            t->freed = true;
++            r->cap = keep;
++        }
++        r->freed = false;
++        r->size = size;
++        return r->ptr;
+     }
+     /* 2. new space - only while it can be recorded */
+     if (g_nlarge >= LSFG_MAX_LARGE)
+@@ -166,8 +183,12 @@ static void *direct_alloc_locked(size_t size, size_t align)
+             off += align - mis;
+         if (off <= g_chunks[i].size && size <= g_chunks[i].size - off) {
+             void *p = g_chunks[i].base + off;
+-            g_chunks[i].used = off + size;
+-            return record_new(p, size);
++            /* whole pages (ps6sx2 12-12): the next block then starts right at this one's end, so freed neighbours join */
++            size_t cap = lsfg_page_up(size);
++            if (cap > g_chunks[i].size - off)
++                cap = g_chunks[i].size - off;
++            g_chunks[i].used = off + cap;
++            return record_new(p, size, cap);
+         }
+     }
+     if (g_nchunks >= LSFG_MAX_CHUNKS || g_kernel_chunks >= g_kernel_cap)
+@@ -194,8 +215,11 @@ static void *direct_alloc_locked(size_t size, size_t align)
+     if (mis)
+         off = align - mis;
+     void *p = ch->base + off;
+-    ch->used = off + size;
+-    return record_new(p, size);
++    size_t cap = lsfg_page_up(size);
++    if (cap > ch->size - off)
++        cap = ch->size - off;
++    ch->used = off + cap;
++    return record_new(p, size, cap);
+ }
+ 
+ static void *direct_alloc(size_t size, size_t align)
+@@ -314,23 +338,37 @@ extern "C" void lsfg_heap_dump(const char *title)
+     __atomic_store_n(&busy, 0, __ATOMIC_RELEASE);
+ }
+ 
++/* is p inside one of the chunks (a direct block, live, freed or joined into a neighbour)? -1 = no */
++static int chunk_of_locked(const void *p)
++{
++    const uint8_t *const q = (const uint8_t *)p;
++    for (int c = 0; c < g_nchunks; c++)
++        if (q >= g_chunks[c].base && q < g_chunks[c].base + g_chunks[c].size)
++            return c;
++    return -1;
++}
++
+ /* the record of a direct block (live or freed), or -1 for a system-heap pointer */
+ static int find_direct_locked(const void *p)
+ {
++    if (chunk_of_locked(p) < 0)
++        return -1; /* not ours: no walk over the records (every system-heap free passes here) */
+     for (int i = 0; i < g_nlarge; i++)
+         if (g_large[i].ptr == p)
+             return i;
+     return -1;
+ }
+ 
+-/* a LIVE direct block, and the size it was asked for */
+-static bool is_direct(const void *p, size_t *size_out)
++/* a LIVE direct block, the size it was asked for and its capacity */
++static bool is_direct(const void *p, size_t *size_out, size_t *cap_out = nullptr)
+ {
+     heap_lock();
+     const int i = find_direct_locked(p);
+     const bool live = i >= 0 && !g_large[i].freed;
+     if (live && size_out)
+         *size_out = g_large[i].size;
++    if (live && cap_out)
++        *cap_out = g_large[i].cap;
+     heap_unlock();
+     return live;
+ }
+@@ -397,14 +435,107 @@ extern "C" void lsfg_heap_add_chunk(void *base, size_t size)
+ }
+ 
+ /* free a direct block for reuse; false = not ours (a system-heap pointer) */
++static void large_drop_locked(int k)
++{
++    g_large[k] = g_large[--g_nlarge];
++}
++/* ps6sx2 12-12: a freed block joins its free neighbours (blocks are cut back to back, whole pages), and a free block at
++ * the end of a chunk's used part goes back to the chunk - a closed GS's blocks are whole again for the next one */
++static void direct_release_locked(int i)
++{
++    large_rec *r = &g_large[i];
++    r->freed = true;
++    r->size = 0;
++    const int c = chunk_of_locked(r->ptr);
++    if (c < 0)
++        return;
++    const uint8_t *const cb = g_chunks[c].base, *const ce = cb + g_chunks[c].size;
++    for (bool again = true; again;) {
++        again = false;
++        for (int j = 0; j < g_nlarge; j++) {
++            large_rec *const q = &g_large[j];
++            if (j == i || !q->freed || (const uint8_t *)q->ptr < cb || (const uint8_t *)q->ptr >= ce)
++                continue;
++            if ((uint8_t *)q->ptr + q->cap == (uint8_t *)r->ptr) { /* q, then r: q grows */
++                q->cap += r->cap;
++                large_drop_locked(i); /* the last record moves into i */
++                i = (j == g_nlarge) ? i : j;
++                r = &g_large[i];
++                again = true;
++                break;
++            }
++            if ((uint8_t *)r->ptr + r->cap == (uint8_t *)q->ptr) { /* r, then q: r grows */
++                r->cap += q->cap;
++                large_drop_locked(j);
++                if (i == g_nlarge)
++                    i = j; /* r was the last record: it moved into j */
++                r = &g_large[i];
++                again = true;
++                break;
++            }
++        }
++    }
++    if ((uint8_t *)r->ptr + r->cap == g_chunks[c].base + g_chunks[c].used) {
++        g_chunks[c].used = (size_t)((uint8_t *)r->ptr - g_chunks[c].base);
++        large_drop_locked(i);
++    }
++}
+ static bool direct_free(void *p)
+ {
+     heap_lock();
+     const int i = find_direct_locked(p);
+-    if (i >= 0)
+-        g_large[i].freed = true; /* a second free of the same block stays a no-op */
++    if (i >= 0 && !g_large[i].freed)
++        direct_release_locked(i);
++    const bool ours = i >= 0 || chunk_of_locked(p) >= 0; /* a second free (the block may have joined a neighbour) stays a no-op */
++    heap_unlock();
++    return ours;
++}
++
++/* ps6sx2 12-12: blocks asked for before lsfg_heap_init (the module's static constructors: ~470, most of them 32 bytes)
++ * come from here instead of a direct-block record each; never given back (free is a no-op) */
++#define BOOT_BYTES (2u << 20)
++#define BOOT_MAGIC 0xB0075EEDB0075EEDull
++struct boot_hdr { uint64_t size, magic, pad[2]; };
++static_assert(sizeof(boot_hdr) == 32, "boot blocks stay 32-aligned");
++alignas(64) static uint8_t g_boot[BOOT_BYTES];
++static size_t g_boot_used = 0;
++static unsigned long long g_boot_n = 0;
++static bool boot_owns(const void *p)
++{
++    return (const uint8_t *)p >= g_boot && (const uint8_t *)p < g_boot + BOOT_BYTES;
++}
++static void *boot_alloc(size_t size)
++{
++    if (size >= LSFG_LARGE_MIN)
++        return nullptr;
++    const size_t need = sizeof(boot_hdr) + ((size + 31) & ~(size_t)31);
++    heap_lock();
++    void *p = nullptr;
++    if (g_boot_used + need <= BOOT_BYTES) {
++        boot_hdr *const h = (boot_hdr *)(g_boot + g_boot_used);
++        h->size = size;
++        h->magic = BOOT_MAGIC;
++        g_boot_used += need;
++        g_boot_n++;
++        p = h + 1;
++    }
++    heap_unlock();
++    return p;
++}
++static size_t boot_size(const void *p) { return ((const boot_hdr *)p - 1)->size; }
++
++/* ps6sx2: the large blocks for the GS's logs - records in use (of LSFG_MAX_LARGE), live and free bytes, chunk space */
++extern "C" void lsfg_heap_large_stats(int *records, size_t *live, size_t *freed, size_t *chunk_size, size_t *chunk_used,
++                                      size_t *boot_used)
++{
++    heap_lock();
++    size_t l = 0, f = 0, cs = 0, cu = 0;
++    for (int i = 0; i < g_nlarge; i++)
++        (g_large[i].freed ? f : l) += g_large[i].cap;
++    for (int c = 0; c < g_nchunks; c++)
++        cs += g_chunks[c].size, cu += g_chunks[c].used;
++    *records = g_nlarge, *live = l, *freed = f, *chunk_size = cs, *chunk_used = cu, *boot_used = g_boot_used;
+     heap_unlock();
+-    return i >= 0;
+ }
+ 
+ /* ---- the arena: the module's own small blocks while a shader is compiled (2026-12-02) ----
+@@ -415,16 +546,24 @@ static bool direct_free(void *p)
+  * runs (lsfg_heap_scope: LSFG's, MOTION's, FSR3's and the sharpening pass's pipelines; LSFG's since 2026-12-03) small
+  * blocks come from an arena of our own instead: the 32 MiB stack of module_start's thread test, which was never freed or
+  * used again. Outside a scope nothing changes; a block is recognised by its address whoever frees it, and whenever.
+- * Size classes (16-byte steps to 1 KiB, then four an octave), a free list each, new blocks cut from the top; no
++ * Size classes (32-byte steps to 1 KiB since 12-12, were 16, then four an octave), a free list each, new blocks cut from the top; no
+  * splitting or joining - a compile's blocks all come back at its end and the next one asks for the same sizes. With
+  * no room left the request goes to the system heap as before. */
+ #define ARENA_CLASSES 100
+ #define ARENA_MAGIC 0xA7E4u
+-struct arena_hdr { uint32_t cap; uint16_t cls; uint16_t magic; uint64_t pad; }; /* 16 bytes: blocks stay 16-aligned */
++#define ARENA_AMAGIC 0xA7E5u /* an aligned block inside an arena block (ps6sx2 TV mode) */
++/* 32 bytes, caps multiples of 32: blocks are 32-aligned. The PS5 compiler takes every new/malloc block as 32-aligned
++ * (__STDCPP_DEFAULT_NEW_ALIGNMENT__ 32, __BIGGEST_ALIGNMENT__ 32) and zeroes a new object with vmovaps ymm: a 16-aligned
++ * block faulted (ps6sx2 tvgs4 12-12: SIGBUS in shaderc_compile_into_spv right after operator new) */
++struct arena_hdr { uint32_t cap; uint16_t cls; uint16_t magic; uint64_t pad; uint64_t pad2[2]; };
++static_assert(sizeof(arena_hdr) == 32, "arena blocks stay 32-aligned");
+ static uint8_t *g_arena_base = nullptr;
+ static size_t g_arena_size = 0, g_arena_used = 0, g_arena_live = 0, g_arena_live_peak = 0;
+ static void *g_arena_free[ARENA_CLASSES];
+ static volatile int g_arena_scope = 0;
++/* ps6sx2 TV mode (12-12): the in-game console's GS thread - every small block it asks for comes from the arena, never the
++ * game's heap (its first shader compile filled the game's heap and the game closed: tvgs3) */
++static volatile uint64_t g_arena_thread = 0;
+ static unsigned long long g_arena_allocs = 0, g_arena_full = 0;
+ static unsigned long long g_arena_full_bytes = 0; /* what the requests it had no room for asked for, in all */
+ static size_t g_arena_full_max = 0;               /* and the largest of them */
+@@ -432,9 +571,9 @@ static size_t g_arena_full_max = 0;               /* and the largest of them */
+ static uint32_t arena_class(size_t size, size_t *cap)
+ {
+     if (size <= 1024) {
+-        const size_t k = size ? (size + 15) >> 4 : 1;
+-        *cap = k << 4;
+-        return (uint32_t)k; /* 1..64 */
++        const size_t k = size ? (size + 31) >> 5 : 1;
++        *cap = k << 5;
++        return (uint32_t)k; /* 1..32 (33..64 unused since the 32-byte steps) */
+     }
+     const unsigned msb = 63u - (unsigned)__builtin_clzll((unsigned long long)(size - 1)); /* 10..17 */
+     const size_t step = (size_t)1 << (msb - 2);
+@@ -444,7 +583,12 @@ static uint32_t arena_class(size_t size, size_t *cap)
+ }
+ static bool arena_on(void)
+ {
+-    return g_arena_base != nullptr && __atomic_load_n(&g_arena_scope, __ATOMIC_ACQUIRE) > 0;
++    if (g_arena_base == nullptr)
++        return false;
++    if (__atomic_load_n(&g_arena_scope, __ATOMIC_ACQUIRE) > 0)
++        return true;
++    const uint64_t t = __atomic_load_n(&g_arena_thread, __ATOMIC_ACQUIRE);
++    return t != 0 && t == (uint64_t)(uintptr_t)pthread_self();
+ }
+ static void *arena_alloc(size_t size)
+ {
+@@ -503,13 +647,39 @@ static size_t arena_cap(const void *p)
+         ((uintptr_t)q & 15u) != 0)
+         return 0;
+     const arena_hdr *const h = (const arena_hdr *)q - 1;
++    if (h->magic == ARENA_AMAGIC) /* an aligned block: the arena block it sits in must be one of ours */
++    {
++        const uint8_t *const real = (const uint8_t *)(uintptr_t)h->pad;
++        return real >= g_arena_base + sizeof(arena_hdr) && real <= q - sizeof(arena_hdr) && h->cls == 0xffffu ? h->cap : 0;
++    }
+     return h->magic == ARENA_MAGIC && h->cls < ARENA_CLASSES ? h->cap : 0;
+ }
++/* an aligned small block: an arena block with room for the alignment; the header right before it names that block */
++static void *arena_alloc_aligned(size_t size, size_t align)
++{
++    uint8_t *const p = (uint8_t *)arena_alloc(size + align + sizeof(arena_hdr));
++    if (!p)
++        return nullptr;
++    uint8_t *const q = (uint8_t *)(((uintptr_t)p + sizeof(arena_hdr) + align - 1) & ~(uintptr_t)(align - 1));
++    arena_hdr *const h = (arena_hdr *)q - 1;
++    h->cap = (uint32_t)(size ? size : 1); /* never 0: 0 reads as "not the arena's" */
++    h->cls = 0xffffu;
++    h->magic = ARENA_AMAGIC;
++    h->pad = (uint64_t)(uintptr_t)p;
++    return q;
++}
+ static bool arena_free(void *p)
+ {
+     const size_t cap = arena_cap(p);
+     if (!cap)
+         return false;
++    if (((const arena_hdr *)p - 1)->magic == ARENA_AMAGIC)
++    {
++        arena_hdr *const h = (arena_hdr *)p - 1;
++        void *const real = (void *)(uintptr_t)h->pad;
++        h->magic = 0; /* a second free of it is not taken for an arena block */
++        return arena_free(real);
++    }
+     const uint32_t cls = ((const arena_hdr *)p - 1)->cls;
+     heap_lock();
+     *(void **)p = g_arena_free[cls];
+@@ -530,13 +700,18 @@ extern "C" void lsfg_heap_arena_misses(unsigned long long *bytes, size_t *larges
+ extern "C" void lsfg_heap_arena(void *base, size_t size)
+ {
+     heap_lock();
+-    if (!g_arena_base && base && size >= (1u << 20) && ((uintptr_t)base & 15u) == 0) {
++    if (!g_arena_base && base && size >= (1u << 20) && ((uintptr_t)base & 31u) == 0) {
+         g_arena_base = (uint8_t *)base;
+         g_arena_size = size;
+         g_arena_used = 0;
+     }
+     heap_unlock();
+ }
++/* ps6sx2 TV mode: this thread's small blocks come from the arena (0 = none) */
++extern "C" void lsfg_heap_arena_thread(uint64_t tid)
++{
++    __atomic_store_n(&g_arena_thread, tid, __ATOMIC_RELEASE);
++}
+ /* +1 before pipelines are built, -1 after: small blocks come from the arena in between (any thread) */
+ extern "C" void lsfg_heap_scope(int delta)
+ {
+@@ -606,13 +781,16 @@ extern "C" void *malloc(size_t size)
+             heap_small("malloc", size);
+         return q;
+     }
+-    return direct_alloc(size, 16); /* before lsfg_heap_init: serve from direct memory too */
++    void *b = boot_alloc(size); /* before lsfg_heap_init: the boot area, large ones from direct memory */
++    return b ? b : direct_alloc(size, 32);
+ }
+ 
+ extern "C" void free(void *p)
+ {
+     if (!p)
+         return;
++    if (boot_owns(p))
++        return; /* start-up's blocks stay */
+     if (arena_free(p))
+         return; /* back on its size class's list */
+     if (direct_free(p))
+@@ -650,7 +828,9 @@ extern "C" void *calloc(size_t n, size_t s)
+             heap_small("calloc", total);
+         return q;
+     }
+-    void *p = direct_alloc(total ? total : 1, 16);
++    void *p = boot_alloc(total ? total : 1);
++    if (!p)
++        p = direct_alloc(total ? total : 1, 32);
+     if (p)
+         memset(p, 0, total ? total : 1);
+     return p;
+@@ -671,8 +851,25 @@ extern "C" void *realloc(void *p, size_t size)
+         }
+         return q;
+     }
+-    size_t old = 0;
+-    if (is_direct(p, &old)) {
++    if (boot_owns(p)) {
++        const size_t bs = boot_size(p);
++        if (size <= bs)
++            return p;
++        void *q = malloc(size);
++        if (q)
++            memcpy(q, p, bs); /* the boot block itself stays */
++        return q;
++    }
++    size_t old = 0, cap = 0;
++    if (is_direct(p, &old, &cap)) {
++        if (size <= cap && size >= LSFG_LARGE_MIN) {
++            heap_lock();
++            const int i = find_direct_locked(p);
++            if (i >= 0)
++                g_large[i].size = size; /* it fits where it is */
++            heap_unlock();
++            return p;
++        }
+         void *q = malloc(size);
+         if (q) {
+             const size_t copy = old < size ? old : size;
+@@ -699,6 +896,13 @@ extern "C" int posix_memalign(void **memptr, size_t alignment, size_t size)
+         alignment = sizeof(void *);
+     if ((alignment & (alignment - 1)) != 0)
+         return 22; /* EINVAL */
++    if (!g_posix_memalign && alignment <= 32 && size < LSFG_LARGE_MIN) {
++        void *b = boot_alloc(size); /* before lsfg_heap_init */
++        if (b) {
++            *memptr = b;
++            return 0;
++        }
++    }
+     if (size >= LSFG_LARGE_MIN || !g_posix_memalign) {
+         void *p = direct_alloc(size, alignment);
+         if (!p)
+@@ -706,12 +910,18 @@ extern "C" int posix_memalign(void **memptr, size_t alignment, size_t size)
+         *memptr = p;
+         return 0;
+     }
+-    if (alignment <= 16 && arena_on()) {
++    if (alignment <= 32 && arena_on()) {
+         void *p = arena_alloc(size);
+         if (p) {
+             *memptr = p;
+             return 0;
+         }
++    } else if (alignment <= 4096 && size + alignment + sizeof(arena_hdr) < LSFG_LARGE_MIN && arena_on()) {
++        void *p = arena_alloc_aligned(size, alignment); /* ps6sx2 TV mode: PCSX2's aligned small blocks */
++        if (p) {
++            *memptr = p;
++            return 0;
++        }
+     }
+     const int rc = g_posix_memalign(memptr, alignment, size);
+     g_sys_calls++;
+diff --git a/native/m3b3/lsfg_test.cpp b/native/m3b3/lsfg_test.cpp
+index c365181..cca34c1 100644
+--- a/native/m3b3/lsfg_test.cpp
++++ b/native/m3b3/lsfg_test.cpp
+@@ -1564,6 +1564,117 @@ static int replica_phase(VkDevice device, VmaAllocator allocator, uint32_t qf)
+     return REP_OK;
+ }
+ 
++#ifdef G6_HAS_MENU
++/* ---- ps6sx2 TV mode (tvcard.inc: g_tv_mode) - frame generation is not brought up this launch ----
++ * module_start stops after the C runtime, the heap and the driver's pool; instead of the frame loop a small TV thread
++ * starts the in-game console's threads (tvcard_poll) and puts our pad hook on scePadReadState: the console's screen
++ * on/off goes to the frame source from there, and L2 + R2 + touchpad hands the controller to the PS2 game (tv_pad). The
++ * game's flips are not hooked (the loader's one-shot SetFlip blob passes them through, as in G6_BRINGUP_ONLY). */
++#define TVM_ARENA_BYTES (192ull << 20) /* every small block of the module in TV mode (heap.cpp arena) */
++#define TVM_CHUNK_BYTES (64ull << 20)  /* x2: its large blocks (heap.cpp chunks) */
++static int g_tvm_pool_state = 0; /* 0 not asked, 1 TV mode, 2 asked but the pool is too small */
++static uint64_t g_tvm_driver_bytes = 0;
++static uint64_t g_tvm_orig_pad = 0;
++static volatile int g_tvm_pad_lock = 0;
++static uint64_t g_tvm_pad_calls = 0;
++static int32_t tvm_pad_hook(int32_t handle, void *data)
++{
++    const int32_t rc = ((pad_read_fn)(uintptr_t)g_tvm_orig_pad)(handle, data);
++    g_tvm_pad_calls++;
++    if (rc != 0 || !data)
++        return rc;
++    uint8_t *d = (uint8_t *)data;
++    const uint32_t own = *(const uint32_t *)d;
++    while (__atomic_exchange_n(&g_tvm_pad_lock, 1, __ATOMIC_ACQUIRE)) /* in case the game reads from two threads */
++        __asm__ volatile("pause");
++    const uint64_t now = tsc();
++    const uint32_t b = menu_pad_merge(handle, own & 0x7fffffffu, now);
++    const uint32_t hide = tv_pad(handle, d, b, now);
++    __atomic_store_n(&g_tvm_pad_lock, 0, __ATOMIC_RELEASE);
++    if (hide && hide != TVP_ALL) /* the Games page: X (and buttons held from PS6SX2) are not the dashboard's */
++        *(uint32_t *)d = own & ~(hide & 0x7fffffffu);
++    else if (hide) /* the PS2 game has the controller: the game gets nothing (as menu_pad_hook masks it) */
++    {
++        *(uint32_t *)d = own & 0x80000000u;
++        d[4] = d[5] = d[6] = d[7] = 0x80;
++        d[8] = d[9] = 0;
++        d[52] = 0;
++    }
++    return rc;
++}
++/* 0 = in, 1 = the slot does not hold a library address yet, 2 = mprotect refused */
++static int tvm_pad_install(void)
++{
++    const uint64_t cur = *(volatile uint64_t *)(uintptr_t)MENU_PAD_GOT;
++    if (cur == (uint64_t)(uintptr_t)&tvm_pad_hook)
++        return 0;
++    if (!cur || (cur >= GAME_BASE && cur < GAME_BASE + 0xe7c8000ull))
++        return 1;
++    g_tvm_orig_pad = cur;
++    const uint64_t page = MENU_PAD_GOT & ~0x3fffull;
++    if (mprotect((void *)(uintptr_t)page, 0x4000, 0x3) != 0)
++        return 2;
++    *(volatile uint64_t *)(uintptr_t)MENU_PAD_GOT = (uint64_t)(uintptr_t)&tvm_pad_hook;
++    mprotect((void *)(uintptr_t)page, 0x4000, 0x1);
++    return 0;
++}
++alignas(0x4000) static uint8_t g_tvm_stack[256u * 1024u];
++static void *tvm_thread(void *)
++{
++    const uint64_t t0 = tsc();
++    int pad_rc = -1;
++    uint64_t next_beat = 0;
++    uint64_t next_trim = 0;
++    for (;;)
++    {
++        tvcard_poll();
++        tv_gs_watchdog(); /* tvgs10: a GS call that does not come back -> a new GS thread */
++        const uint64_t now = tsc();
++        if (now >= next_trim)
++        {
++            tv_stdio_trim();
++            next_trim = now + NS_TO_TSC(10000000000ull);
++        }
++        if (pad_rc != 0 && pad_rc != 2)
++        {
++            pad_rc = tvm_pad_install();
++            if (pad_rc == 0)
++                flog(TV_LOG, "tv mode: pad hook on scePadReadState after %.1f s\n", (double)TSC_NS(t0, now) / 1e9);
++            else if (pad_rc == 2)
++                flog(TV_LOG, "tv mode: pad hook NOT installed (mprotect refused) - no play, no screen on/off\n");
++        }
++        if (now >= next_beat) /* a heartbeat: the game is alive (no frame counters in TV mode) */
++        {
++            flog(TV_LOG, "tv mode: alive %.0f s, pad reads %llu\n", (double)TSC_NS(t0, now) / 1e9,
++                 (unsigned long long)g_tvm_pad_calls);
++            next_beat = now + NS_TO_TSC(60000000000ull);
++        }
++        usleep(200000);
++    }
++    return nullptr;
++}
++static int tv_mode_start(void)
++{
++    /* every small block the module asks for from now on comes from the arena, whichever thread: not only the GS thread
++     * but the driver's shader-compile threads too (tvgs5 12-12: the game's own heap refused one of their blocks - "SYSTEM
++     * HEAP REFUSED malloc 656 bytes" - and Mesa crashed in nir_lower_vars_to_ssa). Never closed in TV mode. */
++    lsfg_heap_scope(+1);
++    tv_stdio_capture(); /* tvgs10: the driver's stderr/stdout into a file (dup2 is refused in the game) */
++    /* tvgs11: the driver keeps compiled shaders on disk only with PS5VK_SHADER_CACHE_DIR (else /app0: read-only) - the GS
++     * compiled its 24 distinct shaders 280+ times per open; set here, before any GS thread can call getenv */
++    (void)mkdir("/data/ps5-fg/tvgs-shader-cache", 0777);
++    flog(TV_LOG, "tv mode: driver shader cache /data/ps5-fg/tvgs-shader-cache (setenv rc %d)\n",
++         setenv("PS5VK_SHADER_CACHE_DIR", "/data/ps5-fg/tvgs-shader-cache", 0));
++    start_hk_thread(); /* the switch cache (sw_on) */
++    flog(TV_LOG, "tv mode: frame generation is OFF for this launch (/data/ps5-fg/switches/tvgs was on at the start) - its "
++                 "memory goes to the in-game console's PS2\n");
++    const bool ok = tv_start_thread_on(tvm_thread, g_tvm_stack, sizeof(g_tvm_stack));
++    flog(TV_LOG, "tv mode: TV thread %s\n", ok ? "started" : "could NOT be started");
++    (void)write_marker("TV mode inside the game (frame generation off)\n");
++    return 0;
++}
++#endif
++
+ extern "C" __attribute__((visibility("default"))) int module_start(long argc, const void *argp)
+ {
+     (void)argp;
+@@ -1575,6 +1686,7 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
+     const struct alloc_shared *sh = (const struct alloc_shared *)(uintptr_t)argc;
+ #ifdef G6_HAS_MENU
+     g_menu_ash = sh; /* the stats overlay's sensor functions (menu.inc) */
++    g_tv_ash = sh;   /* the in-game console's sound functions (tvcard.inc) */
+ #endif
+     if (sh && sh->fn_malloc)
+         lsfg_heap_init((void *(*)(size_t))sh->fn_malloc, (void (*)(void *))sh->fn_free,
+@@ -1600,6 +1712,25 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
+             lsfg_heap_add_chunk((void *)(uintptr_t)(sh->pool_base + pool_bytes), (size_t)HEAP_FROM_POOL);
+             g_heap_from_pool = HEAP_FROM_POOL;
+         }
++#ifdef G6_HAS_MENU
++        /* ps6sx2 TV mode: the GS's CPU memory from the pool's tail, before the driver gets the rest (its GPU slice) */
++        if (tv_mode_wanted())
++        {
++            if (pool_bytes >= TVM_ARENA_BYTES + 2 * TVM_CHUNK_BYTES + (256ull << 20))
++            {
++                pool_bytes -= TVM_ARENA_BYTES;
++                lsfg_heap_arena((void *)(uintptr_t)(sh->pool_base + pool_bytes), (size_t)TVM_ARENA_BYTES); /* first: wins */
++                for (int k = 0; k < 2; k++)
++                {
++                    pool_bytes -= TVM_CHUNK_BYTES;
++                    lsfg_heap_add_chunk((void *)(uintptr_t)(sh->pool_base + pool_bytes), (size_t)TVM_CHUNK_BYTES);
++                }
++                g_tv_mode = 1;
++            }
++            g_tvm_pool_state = g_tv_mode ? 1 : 2; /* logged once the worker log is started (below) */
++            g_tvm_driver_bytes = pool_bytes;
++        }
++#endif
+         ps5vk_ps5_set_pool((void *)(uintptr_t)sh->pool_base, pool_bytes);
+     }
+ 
+@@ -1757,6 +1888,18 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
+             }
+         }
+     }
++#ifdef G6_HAS_MENU
++    if (g_tvm_pool_state == 2)
++        flog(TV_LOG, "tv mode: NOT possible - the pool has %llu MiB (frame generation runs as usual, no GS)\n",
++             (unsigned long long)(g_tvm_driver_bytes >> 20));
++    if (g_tv_mode)
++    {
++        flog(TV_LOG, "tv mode: the pool's tail -> heap arena %llu MiB + 2 chunks of %llu MiB; the driver keeps %llu MiB\n",
++             (unsigned long long)(TVM_ARENA_BYTES >> 20), (unsigned long long)(TVM_CHUNK_BYTES >> 20),
++             (unsigned long long)(g_tvm_driver_bytes >> 20));
++        return tv_mode_start(); /* ps6sx2 TV mode: no frame generation this launch */
++    }
++#endif
+     mark(1);
+     if (!Vulkan::LoadVulkanLibrary())
+         return 1;
+diff --git a/native/m3b3/m3b3c.c b/native/m3b3/m3b3c.c
+index 40092df..417df4f 100644
+--- a/native/m3b3/m3b3c.c
++++ b/native/m3b3/m3b3c.c
+@@ -539,6 +539,15 @@ dyn_done:
+     s.fn_thread_name = lib_sym(pid, kl, 3, "sceKernelGetThreadName");
+     s.fn_soc_clock = lib_sym(pid, kl, 3, "sceKernelGetSocClock");
+     s.fn_soc_power = lib_sym(pid, kl, 3, "sceKernelGetSocPowerConsumption");
++    { /* ps6sx2: the in-game console's sound (tvcard.inc); optional, 0 = no sound on the console */
++        const char *const au[] = {"libSceAudioOut.sprx"};
++        const char *const us[] = {"libSceUserService.sprx"};
++        s.fn_audio_open = lib_sym(pid, au, 1, "sceAudioOutOpen");
++        s.fn_audio_output = lib_sym(pid, au, 1, "sceAudioOutOutput");
++        s.fn_initial_user = lib_sym(pid, us, 1, "sceUserServiceGetInitialUser");
++        out("  tv sound: sceAudioOutOpen %#lx sceAudioOutOutput %#lx sceUserServiceGetInitialUser %#lx\n",
++            (unsigned long)s.fn_audio_open, (unsigned long)s.fn_audio_output, (unsigned long)s.fn_initial_user);
++    }
+     out("  stats sensors: cpu temp %#lx soc temp %#lx fan %#lx cpu usage %#lx thread name %#lx soc clock %#lx "
+         "soc power %#lx\n",
+         (unsigned long)s.fn_cpu_temp, (unsigned long)s.fn_soc_temp, (unsigned long)s.fn_fan_duty,
+diff --git a/native/m3b3/menu.inc b/native/m3b3/menu.inc
+index 7b5306e..c058afb 100644
+--- a/native/m3b3/menu.inc
++++ b/native/m3b3/menu.inc
+@@ -1487,7 +1487,8 @@ static int32_t menu_pad_hook(int32_t handle, void *data)
+     const uint32_t b = menu_pad_merge(handle, own & 0x7fffffffu, now);
+     menu_input(b, now);
+     const bool fm_open = fm_pad(b, g_menu_open, now); /* the FM radio mod's panel (fmradio.inc) */
+-    const bool mask = g_menu_open || g_mpad_hold || fm_open || (b & MENU_COMBO) == MENU_COMBO;
++    const uint32_t tv_hide = tv_pad(handle, d, b, now); /* ps6sx2: playing the in-game console / its Games page (tvcard.inc) */
++    const bool mask = g_menu_open || g_mpad_hold || fm_open || tv_hide == TVP_ALL || (b & MENU_COMBO) == MENU_COMBO;
+     __atomic_store_n(&g_mpad_lock, 0, __ATOMIC_RELEASE);
+     if (mask)
+     {
+@@ -1497,6 +1498,8 @@ static int32_t menu_pad_hook(int32_t handle, void *data)
+         d[52] = 0;                        /* ScePadData.touchData.touchNum: no touches */
+         g_menu_masked++;
+     }
++    else if (tv_hide) /* the Games page: X (and buttons held from PS6SX2) are not the dashboard's */
++        *(uint32_t *)d = own & ~(tv_hide & 0x7fffffffu);
+     return rc;
+ }
+ 
+diff --git a/native/m3b3/setup.sh b/native/m3b3/setup.sh
+index 83b7ab8..442f18d 100644
+--- a/native/m3b3/setup.sh
++++ b/native/m3b3/setup.sh
+@@ -181,6 +181,7 @@ cp "$M3/upscale_live.inc" /tmp/upscale_live.inc # the live render resolution (in
+ cp "$M3/lod_bias.inc" /tmp/lod_bias.inc # the texture LOD bias (included by mvview.inc)
+ cp "$M3/dcbprobe.inc" /tmp/dcbprobe.inc   # one-shot frame command-buffer dump (/data/ps5-fg/switches/dcbdump; inline loop)
+ cp "$M3/thunt.inc" /tmp/thunt.inc         # probe 12: the game's memory searched for descriptor words (dcbprobe.inc)
++cp "$M3/tvcard.inc" /tmp/tvcard.inc       # ps6sx2: our picture on the in-game console's screen (dcbprobe.inc)
+ cp "$M3/mvcalib.inc" /tmp/mvcalib.inc     # its phase-1 calibration capture (included by mvview.inc)
+ cp "$M3/uimocap.inc" /tmp/uimocap.inc     # the UI-motion capture (included by mvcalib.inc)
+ cp "$M3/mvview_spv.h" /tmp/mvview_spv.h   # its shader (gen_mvview_spv_h.sh from mvview.comp)

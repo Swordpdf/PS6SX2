@@ -1,0 +1,213 @@
+T	35	3rdparty/imgui/src/imgui.o	_ZN5ImGui11GetDrawDataEv	ImGui::GetDrawData()
+T	16	3rdparty/imgui/src/imgui.o	_ZN5ImGui13GetPlatformIOEv	ImGui::GetPlatformIO()
+T	11	3rdparty/imgui/src/imgui.o	_ZN5ImGui17GetCurrentContextEv	ImGui::GetCurrentContext()
+T	2764	3rdparty/imgui/src/imgui.o	_ZN5ImGui6RenderEv	ImGui::Render()
+T	571	frontend/fe_ps5.o	_Z12orbis_web_qrRNSt3__16vectorIhNS_9allocatorIhEEEERiRNS_12basic_stringIcNS_11char_traitsIcEENS1_IcEEEE	orbis_web_qr(std::__1::vector<unsigned char, std::__1::allocator<unsigned char> >&, int&, std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char> >&)
+T	260	pcsx2/Achievements.o	_ZN12Achievements20OrbisChallengeBadgesEv	Achievements::OrbisChallengeBadges()
+T	7	pcsx2/Achievements.o	_ZN12Achievements24OrbisChallengeGenerationEv	Achievements::OrbisChallengeGeneration()
+B	4	pcsx2/BuildVersion.o	_ZN12BuildVersion8GitTagHiE	BuildVersion::GitTagHi
+B	4	pcsx2/BuildVersion.o	_ZN12BuildVersion8GitTagLoE	BuildVersion::GitTagLo
+B	4	pcsx2/BuildVersion.o	_ZN12BuildVersion9GitTagMidE	BuildVersion::GitTagMid
+T	39	pcsx2/Counters.o	_Z15ReportVideoModev	ReportVideoMode()
+T	56	pcsx2/Counters.o	_Z19ReportInterlaceModev	ReportInterlaceMode()
+T	348	pcsx2/Counters.o	_Z20GetVerticalFrequencyv	GetVerticalFrequency()
+T	151	pcsx2/Host.o	_ZN4Host17TranslateToStringENSt3__117basic_string_viewIcNS0_11char_traitsIcEEEES4_	Host::TranslateToString(std::__1::basic_string_view<char, std::__1::char_traits<char> >, std::__1::basic_string_view<char, std::__1::char_traits<char> >)
+T	39	pcsx2/Host.o	_ZN4Host18TranslateToCStringENSt3__117basic_string_viewIcNS0_11char_traitsIcEEEES4_	Host::TranslateToCString(std::__1::basic_string_view<char, std::__1::char_traits<char> >, std::__1::basic_string_view<char, std::__1::char_traits<char> >)
+T	118	pcsx2/Host.o	_ZN4Host21GetStringSettingValueEPKcS1_S1_	Host::GetStringSettingValue(char const*, char const*, char const*)
+T	42	pcsx2/Host.o	_ZN4Host21TranslateToStringViewENSt3__117basic_string_viewIcNS0_11char_traitsIcEEEES4_	Host::TranslateToStringView(std::__1::basic_string_view<char, std::__1::char_traits<char> >, std::__1::basic_string_view<char, std::__1::char_traits<char> >)
+T	98	pcsx2/Host.o	_ZN4Host23GetBaseBoolSettingValueEPKcS1_b	Host::GetBaseBoolSettingValue(char const*, char const*, bool)
+T	222	pcsx2/Host.o	_ZN4Host25ReportFormattedErrorAsyncENSt3__117basic_string_viewIcNS0_11char_traitsIcEEEEPKcz	Host::ReportFormattedErrorAsync(std::__1::basic_string_view<char, std::__1::char_traits<char> >, char const*, ...)
+T	14	pcsx2/Host/AudioStream.o	_ZN11AudioStream14GetBackendNameE12AudioBackend	AudioStream::GetBackendName(AudioBackend)
+T	112	pcsx2/Host/AudioStream.o	_ZN11AudioStream16ParseBackendNameEPKc	AudioStream::ParseBackendName(char const*)
+T	1197	pcsx2/Host/AudioStream.o	_ZN21AudioStreamParameters8LoadSaveER15SettingsWrapperPKc	AudioStreamParameters::LoadSave(SettingsWrapper&, char const*)
+B	1	pcsx2/IPU/IPU.o	FMVstarted	FMVstarted
+T	985	pcsx2/MTGS.o	_ZN4MTGS13ApplySettingsEv	MTGS::ApplySettings()
+T	187	pcsx2/MTGS.o	_ZN4MTGS13RunOnGSThreadENSt3__18functionIFvvEEE	MTGS::RunOnGSThread(std::__1::function<void ()>)
+T	35	pcsx2/MTGS.o	_ZN4MTGS23ToggleSoftwareRenderingEv	MTGS::ToggleSoftwareRendering()
+T	7	pcsx2/MTGS.o	_ZN4MTGS24GetCurrentVsyncQueueSizeEv	MTGS::GetCurrentVsyncQueueSize()
+T	407	pcsx2/MTGS.o	_ZN4MTGS6WaitGSEbbb	MTGS::WaitGS(bool, bool, bool)
+B	8	pcsx2/MTGS.o	g_orbis_ee_stall_ticks	g_orbis_ee_stall_ticks
+B	8	pcsx2/MTGS.o	g_orbis_ee_vsyncq_ticks	g_orbis_ee_vsyncq_ticks
+B	8	pcsx2/MTGS.o	g_orbis_ee_waitgs_ticks	g_orbis_ee_waitgs_ticks
+B	8	pcsx2/MTGS.o	g_orbis_gs_idle_ticks	g_orbis_gs_idle_ticks
+T	108	pcsx2/MTVU.o	_Z12OrbisEEStatsPm	OrbisEEStats(unsigned long*)
+T	70	pcsx2/MTVU.o	_Z15OrbisEETagStatsPm	OrbisEETagStats(unsigned long*)
+B	8	pcsx2/MTVU.o	g_orbis_ee_vuring_ticks	g_orbis_ee_vuring_ticks
+B	8	pcsx2/MTVU.o	g_orbis_ee_waitvu_ticks	g_orbis_ee_waitvu_ticks
+B	4	pcsx2/MTVU.o	g_orbis_vu1_b0_odd	g_orbis_vu1_b0_odd
+B	4	pcsx2/MTVU.o	g_orbis_vu1_b0_runs	g_orbis_vu1_b0_runs
+B	8	pcsx2/MTVU.o	g_orbis_vu1_cycles	g_orbis_vu1_cycles
+B	4	pcsx2/MTVU.o	g_orbis_vu1_dump_request	g_orbis_vu1_dump_request
+B	4	pcsx2/MTVU.o	g_orbis_vu1_long_pc	g_orbis_vu1_long_pc
+B	4	pcsx2/MTVU.o	g_orbis_vu1_long_top	g_orbis_vu1_long_top
+B	4	pcsx2/MTVU.o	g_orbis_vu1_long_tpc	g_orbis_vu1_long_tpc
+B	32	pcsx2/MTVU.o	g_orbis_vu1_run_hist	g_orbis_vu1_run_hist
+B	4	pcsx2/MTVU.o	g_orbis_vu1_run_max	g_orbis_vu1_run_max
+B	8	pcsx2/MTVU.o	g_orbis_vu1_runs	g_orbis_vu1_runs
+B	4	pcsx2/MTVU.o	g_orbis_vu_idle_seq	g_orbis_vu_idle_seq
+B	8	pcsx2/MTVU.o	g_orbis_vu_idle_ticks	g_orbis_vu_idle_ticks
+B	8	pcsx2/MTVU.o	g_orbis_vu_wait_since	g_orbis_vu_wait_since
+T	11	pcsx2/Memory.o	_ZN9SysMemory10GetCodePtrEm	SysMemory::GetCodePtr(unsigned long)
+T	286	pcsx2/OrbisDeferredLog.o	_Z18OrbisDeferredEventPKc	OrbisDeferredEvent(char const*)
+T	33	pcsx2/OrbisDeferredLog.o	_Z18OrbisDeferredFlushP7__sFILE	OrbisDeferredFlush(__sFILE*)
+T	297	pcsx2/OrbisDeferredLog.o	_Z19OrbisDeferredPrintfPKcz	OrbisDeferredPrintf(char const*, ...)
+T	333	pcsx2/OrbisDeferredLog.o	orbis_log_drain	orbis_log_drain
+T	3033	pcsx2/OrbisEEDiag.o	_Z17OrbisEEDiagSecondb	OrbisEEDiagSecond(bool)
+D	4	pcsx2/OrbisEEDiag.o	g_orbis_gs_pfw	g_orbis_gs_pfw
+B	4	pcsx2/OrbisEEDiag.o	g_orbis_nt_store	g_orbis_nt_store
+D	4	pcsx2/OrbisWidescreen.o	g_orbis_widescreen	g_orbis_widescreen
+T	37	pcsx2/PerformanceMetrics.o	_ZN18PerformanceMetrics12OnGPUPresentEfmm	PerformanceMetrics::OnGPUPresent(float, unsigned long, unsigned long)
+T	69	pcsx2/PerformanceMetrics.o	_ZN18PerformanceMetrics13SetGSSWThreadEjN9Threading12ThreadHandleE	PerformanceMetrics::SetGSSWThread(unsigned int, Threading::ThreadHandle)
+T	9	pcsx2/PerformanceMetrics.o	_ZN18PerformanceMetrics16GetGSThreadUsageEv	PerformanceMetrics::GetGSThreadUsage()
+T	9	pcsx2/PerformanceMetrics.o	_ZN18PerformanceMetrics16GetVUThreadUsageEv	PerformanceMetrics::GetVUThreadUsage()
+T	9	pcsx2/PerformanceMetrics.o	_ZN18PerformanceMetrics17GetCPUThreadUsageEv	PerformanceMetrics::GetCPUThreadUsage()
+T	19	pcsx2/PerformanceMetrics.o	_ZN18PerformanceMetrics18GetGSSWThreadCountEv	PerformanceMetrics::GetGSSWThreadCount()
+T	23	pcsx2/PerformanceMetrics.o	_ZN18PerformanceMetrics18GetGSSWThreadUsageEj	PerformanceMetrics::GetGSSWThreadUsage(unsigned int)
+T	179	pcsx2/PerformanceMetrics.o	_ZN18PerformanceMetrics18SetGSSWThreadCountEj	PerformanceMetrics::SetGSSWThreadCount(unsigned int)
+T	9	pcsx2/PerformanceMetrics.o	_ZN18PerformanceMetrics19GetAverageFrameTimeEv	PerformanceMetrics::GetAverageFrameTime()
+T	9	pcsx2/PerformanceMetrics.o	_ZN18PerformanceMetrics19GetMaximumFrameTimeEv	PerformanceMetrics::GetMaximumFrameTime()
+T	9	pcsx2/PerformanceMetrics.o	_ZN18PerformanceMetrics19GetMinimumFrameTimeEv	PerformanceMetrics::GetMinimumFrameTime()
+T	7	pcsx2/PerformanceMetrics.o	_ZN18PerformanceMetrics20GetInternalFPSMethodEv	PerformanceMetrics::GetInternalFPSMethod()
+T	1494	pcsx2/PerformanceMetrics.o	_ZN18PerformanceMetrics6UpdateEbbb	PerformanceMetrics::Update(bool, bool, bool)
+T	50	pcsx2/PerformanceMetrics.o	_ZN18PerformanceMetrics8GetSpeedEv	PerformanceMetrics::GetSpeed()
+T	13	pcsx2/SIO/Memcard/MemoryCardFile.o	_Z19FileMcd_GetMtapPortj	FileMcd_GetMtapPort(unsigned int)
+T	13	pcsx2/SIO/Memcard/MemoryCardFile.o	_Z19FileMcd_GetMtapSlotj	FileMcd_GetMtapSlot(unsigned int)
+T	100	pcsx2/SIO/Memcard/MemoryCardFile.o	_Z22FileMcd_GetDefaultNamej	FileMcd_GetDefaultName(unsigned int)
+T	7	pcsx2/SIO/Memcard/MemoryCardFile.o	_Z22FileMcd_IsMultitapSlotj	FileMcd_IsMultitapSlot(unsigned int)
+B	4	pcsx2/SIO/Memcard/MemoryCardFile.o	g_orbis_mcd_cached	g_orbis_mcd_cached
+B	4	pcsx2/SIO/Memcard/MemoryCardFile.o	g_orbis_mcd_erases	g_orbis_mcd_erases
+B	4	pcsx2/SIO/Memcard/MemoryCardFile.o	g_orbis_mcd_flush_kib	g_orbis_mcd_flush_kib
+B	4	pcsx2/SIO/Memcard/MemoryCardFile.o	g_orbis_mcd_reads	g_orbis_mcd_reads
+B	8	pcsx2/SIO/Memcard/MemoryCardFile.o	g_orbis_mcd_ticks	g_orbis_mcd_ticks
+B	4	pcsx2/SIO/Memcard/MemoryCardFile.o	g_orbis_mcd_writes	g_orbis_mcd_writes
+T	54	pcsx2/SIO/Pad/Pad.o	_ZN3Pad16GetConfigSectionEj	Pad::GetConfigSection(unsigned int)
+T	77	pcsx2/SIO/Pad/Pad.o	_ZN3Pad17GetControllerInfoENS_14ControllerTypeE	Pad::GetControllerInfo(Pad::ControllerType)
+T	6	pcsx2/SIO/Pad/Pad.o	_ZN3Pad17GetDefaultPadTypeEj	Pad::GetDefaultPadType(unsigned int)
+T	307	pcsx2/SIO/Pad/Pad.o	_ZN3Pad23GetControllerInfoByNameENSt3__117basic_string_viewIcNS0_11char_traitsIcEEEE	Pad::GetControllerInfoByName(std::__1::basic_string_view<char, std::__1::char_traits<char> >)
+B	528	pcsx2/SourceLog.o	TraceLogging	TraceLogging
+T	54	pcsx2/USB/USB.o	_ZN3USB16GetConfigSectionEi	USB::GetConfigSection(int)
+T	159	pcsx2/USB/USB.o	_ZN3USB21DeviceTypeIndexToNameEi	USB::DeviceTypeIndexToName(int)
+T	277	pcsx2/USB/USB.o	_ZN3USB21DeviceTypeNameToIndexENSt3__117basic_string_viewIcNS0_11char_traitsIcEEEE	USB::DeviceTypeNameToIndex(std::__1::basic_string_view<char, std::__1::char_traits<char> >)
+T	47	pcsx2/VMManager.o	_ZN9VMManager10GetDiscCRCEv	VMManager::GetDiscCRC()
+T	16	pcsx2/VMManager.o	_ZN9VMManager10HasValidVMEv	VMManager::HasValidVM()
+T	101	pcsx2/VMManager.o	_ZN9VMManager13GetDiscSerialEv	VMManager::GetDiscSerial()
+T	8	pcsx2/VMManager.o	_ZN9VMManager14GetLimiterModeEv	VMManager::GetLimiterMode()
+T	9	pcsx2/VMManager.o	_ZN9VMManager14GetTargetSpeedEv	VMManager::GetTargetSpeed()
+T	407	pcsx2/VMManager.o	_ZN9VMManager8GetTitleEb	VMManager::GetTitle(bool)
+T	77	pcsx2/VMManager.o	_ZN9VMManager8Internal32GetSoftwareRendererProcessorListEv	VMManager::Internal::GetSoftwareRendererProcessorList()
+B	8	pcsx2/VMManager.o	g_orbis_ee_throttle_ticks	g_orbis_ee_throttle_ticks
+B	4	pcsx2/vtlb.o	g_orbis_rec_faults	g_orbis_rec_faults
+T	53	pcsx2/x86/iR3000A.o	_Z15OrbisRecIOPUsedPm	OrbisRecIOPUsed(unsigned long*)
+T	50	pcsx2/x86/ix86-32/iR5900.o	_Z14OrbisRecEEUsedPm	OrbisRecEEUsed(unsigned long*)
+B	4	pcsx2/x86/ix86-32/iR5900.o	g_orbis_rec_compiles	g_orbis_rec_compiles
+B	4	pcsx2/x86/ix86-32/iR5900.o	g_orbis_rec_discards	g_orbis_rec_discards
+B	4	pcsx2/x86/ix86-32/iR5900.o	g_orbis_rec_full_resets	g_orbis_rec_full_resets
+B	4	pcsx2/x86/ix86-32/iR5900.o	g_orbis_rec_nocount	g_orbis_rec_nocount
+B	4	pcsx2/x86/ix86-32/iR5900.o	g_orbis_rec_page_resets	g_orbis_rec_page_resets
+T	90	pcsx2/x86/microVU.o	_Z12OrbisMVUUsediPm	OrbisMVUUsed(int, unsigned long*)
+T	49	shim/orbis-shims/OrbisInGameUi.o	_ZN8orbis_ui10SetPresentEffffff	orbis_ui::SetPresent(float, float, float, float, float, float)
+T	76	shim/orbis-shims/OrbisInGameUi.o	_ZN8orbis_ui10SlotSerialEi	orbis_ui::SlotSerial(int)
+T	7	shim/orbis-shims/OrbisInGameUi.o	_ZN8orbis_ui12AtlasVersionEv	orbis_ui::AtlasVersion()
+T	167	shim/orbis-shims/OrbisInGameUi.o	_ZN8orbis_ui12CopySlotShotEiRiS0_RNSt3__16vectorIjNS1_9allocatorIjEEEERj	orbis_ui::CopySlotShot(int, int&, int&, std::__1::vector<unsigned int, std::__1::allocator<unsigned int> >&, unsigned int&)
+T	8	shim/orbis-shims/OrbisInGameUi.o	_ZN8orbis_ui14GetHoldBuilderEv	orbis_ui::GetHoldBuilder()
+T	9	shim/orbis-shims/OrbisInGameUi.o	_ZN8orbis_ui4HoldEv	orbis_ui::Hold()
+T	8	shim/orbis-shims/OrbisInGameUi.o	_ZN8orbis_ui6ActiveEv	orbis_ui::Active()
+T	183	shim/orbis-shims/OrbisInGameUi.o	_ZN8orbis_ui6LatestERNSt3__16vectorINS_6VertexENS0_9allocatorIS2_EEEERNS1_INS_5RangeENS3_IS7_EEEE	orbis_ui::Latest(std::__1::vector<orbis_ui::Vertex, std::__1::allocator<orbis_ui::Vertex> >&, std::__1::vector<orbis_ui::Range, std::__1::allocator<orbis_ui::Range> >&)
+T	7	shim/orbis-shims/OrbisInGameUi.o	_ZN8orbis_ui7SessionEv	orbis_ui::Session()
+T	157	shim/orbis-shims/OrbisInGameUi.o	_ZN8orbis_ui9CopyAtlasERNSt3__16vectorIhNS0_9allocatorIhEEEERiS6_Rj	orbis_ui::CopyAtlas(std::__1::vector<unsigned char, std::__1::allocator<unsigned char> >&, int&, int&, unsigned int&)
+T	2523	shim/orbis-shims/OrbisLatProbe.o	_Z20OrbisLatProbePresentPv	OrbisLatProbePresent(void*)
+T	555	shim/orbis-shims/OrbisLatProbe.o	_Z24OrbisLatCapBeforePresentPv	OrbisLatCapBeforePresent(void*)
+T	254	shim/orbis-shims/OrbisVideoOutMode.o	_Z17OrbisVideoOutWaitv	OrbisVideoOutWait()
+T	101	shim/orbis-shims/OrbisVideoOutMode.o	_Z20OrbisVideoOutSummaryv	OrbisVideoOutSummary()
+T	35	shim/orbis-shims/OrbisVideoOutMode.o	_Z23OrbisDriverOutputStatusv	OrbisDriverOutputStatus()
+T	35	shim/orbis-shims/OrbisVideoOutMode.o	_Z24OrbisDriverOutputMilliHzv	OrbisDriverOutputMilliHz()
+T	32	shim/orbis-shims/OrbisVideoOutMode.o	_Z27OrbisDriverHasOutputControlv	OrbisDriverHasOutputControl()
+T	21	shim/orbis-shims/OrbisVideoOutMode.o	_Z27OrbisVideoOutRefreshMilliHzv	OrbisVideoOutRefreshMilliHz()
+T	68	shim/orbis-shims/OrbisVideoOutMode.o	_Z30OrbisVideoOutNoteSurfaceClosedv	OrbisVideoOutNoteSurfaceClosed()
+T	1723	shim/orbis-shims/ProsperoGS.o	_Z12OrbisLoadPngRKNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEEiiRNS_6vectorIjNS3_IjEEEERiSC_RS5_	OrbisLoadPng(std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char> > const&, int, int, std::__1::vector<unsigned int, std::__1::allocator<unsigned int> >&, int&, int&, std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char> >&)
+T	11	shim/orbis-shims/ProsperoGS.o	_ZN10GSDumpBase12CreateXzDumpERKNSt3__112basic_stringIcNS0_11char_traitsIcEENS0_9allocatorIcEEEES8_jjjPKjRK10freezeDataPK12GSPrivRegSet	GSDumpBase::CreateXzDump(std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char> > const&, std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char> > const&, unsigned int, unsigned int, unsigned int, unsigned int const*, freezeData const&, GSPrivRegSet const*)
+T	11	shim/orbis-shims/ProsperoGS.o	_ZN10GSDumpBase13CreateZstDumpERKNSt3__112basic_stringIcNS0_11char_traitsIcEENS0_9allocatorIcEEEES8_jjjPKjRK10freezeDataPK12GSPrivRegSet	GSDumpBase::CreateZstDump(std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char> > const&, std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char> > const&, unsigned int, unsigned int, unsigned int, unsigned int const*, freezeData const&, GSPrivRegSet const*)
+T	11	shim/orbis-shims/ProsperoGS.o	_ZN10GSDumpBase22CreateUncompressedDumpERKNSt3__112basic_stringIcNS0_11char_traitsIcEENS0_9allocatorIcEEEES8_jjjPKjRK10freezeDataPK12GSPrivRegSet	GSDumpBase::CreateUncompressedDump(std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char> > const&, std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char> > const&, unsigned int, unsigned int, unsigned int, unsigned int const*, freezeData const&, GSPrivRegSet const*)
+T	3	shim/orbis-shims/ProsperoGS.o	_ZN10GSDumpBase5VSyncEibPK12GSPrivRegSet	GSDumpBase::VSync(int, bool, GSPrivRegSet const*)
+T	1	shim/orbis-shims/ProsperoGS.o	_ZN10GSDumpBase8ReadFIFOEj	GSDumpBase::ReadFIFO(unsigned int)
+T	1	shim/orbis-shims/ProsperoGS.o	_ZN10GSDumpBase8TransferEiPKhm	GSDumpBase::Transfer(int, unsigned char const*, unsigned long)
+T	9	shim/orbis-shims/ProsperoGS.o	_ZN10RGBA8ImageC1EOS_	RGBA8Image::RGBA8Image(RGBA8Image&&)
+T	9	shim/orbis-shims/ProsperoGS.o	_ZN10RGBA8ImageC1Ev	RGBA8Image::RGBA8Image()
+T	3	shim/orbis-shims/ProsperoGS.o	_ZN14GSDumpReplayer15IsReplayingDumpEv	GSDumpReplayer::IsReplayingDump()
+T	3	shim/orbis-shims/ProsperoGS.o	_ZN14GSDumpReplayer8IsRunnerEv	GSDumpReplayer::IsRunner()
+T	1	shim/orbis-shims/ProsperoGS.o	_ZN14GSDumpReplayer8RenderUIEv	GSDumpReplayer::RenderUI()
+T	3	shim/orbis-shims/ProsperoGS.o	_ZN21GSTextureReplacements12SavePNGImageERKNSt3__112basic_stringIcNS0_11char_traitsIcEENS0_9allocatorIcEEEEjjPKhj	GSTextureReplacements::SavePNGImage(std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char> > const&, unsigned int, unsigned int, unsigned char const*, unsigned int)
+T	108	shim/orbis-shims/ProsperoGS.o	_ZN21GSTextureReplacements9GetLoaderENSt3__117basic_string_viewIcNS0_11char_traitsIcEEEE	GSTextureReplacements::GetLoader(std::__1::basic_string_view<char, std::__1::char_traits<char> >)
+T	1540	shim/orbis-shims/ProsperoGS.o	_ZN5GSPng4SaveENS_6FormatERKNSt3__112basic_stringIcNS1_11char_traitsIcEENS1_9allocatorIcEEEEPKhiiiib	GSPng::Save(GSPng::Format, std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char> > const&, unsigned char const*, int, int, int, int, bool)
+T	1	shim/orbis-shims/ProsperoGS.o	_ZN9GSCapture10EndCaptureEv	GSCapture::EndCapture()
+T	3	shim/orbis-shims/ProsperoGS.o	_ZN9GSCapture11IsCapturingEv	GSCapture::IsCapturing()
+T	3	shim/orbis-shims/ProsperoGS.o	_ZN9GSCapture12BeginCaptureEf10GSVector2TIiEfNSt3__112basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEE	GSCapture::BeginCapture(float, GSVector2T<int>, float, std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char> >)
+T	3	shim/orbis-shims/ProsperoGS.o	_ZN9GSCapture16IsCapturingVideoEv	GSCapture::IsCapturingVideo()
+T	3	shim/orbis-shims/ProsperoGS.o	_ZN9GSCapture17DeliverVideoFrameEP9GSTexture	GSCapture::DeliverVideoFrame(GSTexture*)
+T	20	shim/orbis-shims/ProsperoGS.o	_ZN9GSCapture22GetNextCaptureFileNameEv	GSCapture::GetNextCaptureFileName()
+T	1	shim/orbis-shims/ProsperoGS.o	_ZN9GSCapture5FlushEv	GSCapture::Flush()
+T	3	shim/orbis-shims/ProsperoGS.o	_ZN9GSCapture7GetSizeEv	GSCapture::GetSize()
+T	3	shim/orbis-shims/ProsperoGS.o	_ZNK10RGBA8Image10SaveToFileEPKch	RGBA8Image::SaveToFile(char const*, unsigned char) const
+T	1	shim/orbis-shims/ProsperoUI.o	_ZN12FullscreenUI6RenderEv	FullscreenUI::Render()
+T	3	shim/orbis-shims/ProsperoUI.o	_ZN12ImGuiManager10InitializeEv	ImGuiManager::Initialize()
+T	1	shim/orbis-shims/ProsperoUI.o	_ZN12ImGuiManager11ReloadFontsEv	ImGuiManager::ReloadFonts()
+T	1	shim/orbis-shims/ProsperoUI.o	_ZN12ImGuiManager13WindowResizedEv	ImGuiManager::WindowResized()
+T	1	shim/orbis-shims/ProsperoUI.o	_ZN12ImGuiManager18RequestScaleUpdateEv	ImGuiManager::RequestScaleUpdate()
+T	1	shim/orbis-shims/ProsperoUI.o	_ZN12ImGuiManager8NewFrameEv	ImGuiManager::NewFrame()
+T	1	shim/orbis-shims/ProsperoUI.o	_ZN12ImGuiManager8ShutdownEb	ImGuiManager::Shutdown(bool)
+T	1	shim/orbis-shims/ProsperoUI.o	_ZN12ImGuiManager9RenderOSDEv	ImGuiManager::RenderOSD()
+T	1	shim/orbis-shims/ProsperoUI.o	_ZN12ImGuiManager9SkipFrameEv	ImGuiManager::SkipFrame()
+T	339	shim/orbis-shims/ProsperoUI.o	_ZN4Host17AddIconOSDMessageENSt3__112basic_stringIcNS0_11char_traitsIcEENS0_9allocatorIcEEEEPKcNS0_17basic_string_viewIcS3_EEf	Host::AddIconOSDMessage(std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char> >, char const*, std::__1::basic_string_view<char, std::__1::char_traits<char> >, float)
+T	180	shim/orbis-shims/ProsperoUI.o	_ZN4Host18AddKeyedOSDMessageENSt3__112basic_stringIcNS0_11char_traitsIcEENS0_9allocatorIcEEEES6_f	Host::AddKeyedOSDMessage(std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char> >, std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char> >, float)
+T	875	shim/orbis-shims/demo_renderer.o	orbis_present_frame	orbis_present_frame
+T	3654	shim/orbis-shims/demo_renderer.o	orbis_text_rgba	orbis_text_rgba
+T	885	shim/orbis-shims/lsfg/lossless_dll.o	_ZN4lsfg15FindLosslessDllERKNSt3__112basic_stringIcNS0_11char_traitsIcEENS0_9allocatorIcEEEE	lsfg::FindLosslessDll(std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char> > const&)
+T	358	shim/orbis-shims/lsfg/lossless_dll.o	_ZN4lsfg17LoadShaderModulesERKNSt3__112basic_stringIcNS0_11char_traitsIcEENS0_9allocatorIcEEEERNS0_3mapIjNS0_6vectorIjNS4_IjEEEENS0_4lessIjEENS4_INS0_4pairIKjSC_EEEEEEPm	lsfg::LoadShaderModules(std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char> > const&, std::__1::map<unsigned int, std::__1::vector<unsigned int, std::__1::allocator<unsigned int> >, std::__1::less<unsigned int>, std::__1::allocator<std::__1::pair<unsigned int const, std::__1::vector<unsigned int, std::__1::allocator<unsigned int> > > > >&, unsigned long*)
+T	30	shim/orbis-shims/lsfg/lossless_dll.o	_ZN4lsfg18LosslessStatusTextENS_14LosslessStatusE	lsfg::LosslessStatusText(lsfg::LosslessStatus)
+T	3374	shim/orbis-shims/lsfg/lsfg_backend.o	_ZN4lsfg7Backend6CreateEP18VkPhysicalDevice_TP10VkDevice_TP14VmaAllocator_TRKNSt3__13mapIjNS7_6vectorIjNS7_9allocatorIjEEEENS7_4lessIjEENSA_INS7_4pairIKjSC_EEEEEEjj8VkFormatfRNS7_12basic_stringIcNS7_11char_traitsIcEENSA_IcEEEEi	lsfg::Backend::Create(VkPhysicalDevice_T*, VkDevice_T*, VmaAllocator_T*, std::__1::map<unsigned int, std::__1::vector<unsigned int, std::__1::allocator<unsigned int> >, std::__1::less<unsigned int>, std::__1::allocator<std::__1::pair<unsigned int const, std::__1::vector<unsigned int, std::__1::allocator<unsigned int> > > > > const&, unsigned int, unsigned int, VkFormat, float, std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char> >&, int)
+T	179	shim/orbis-shims/lsfg/lsfg_backend.o	_ZN4lsfg7Backend6RecordEP17VkCommandBuffer_T	lsfg::Backend::Record(VkCommandBuffer_T*)
+T	180	shim/orbis-shims/lsfg/lsfg_backend.o	_ZN4lsfg7Backend7DestroyEv	lsfg::Backend::Destroy()
+T	36	shim/orbis-shims/lsfg/lsfg_backend.o	_ZN4lsfg7BackendC1Ev	lsfg::Backend::Backend()
+T	224	shim/orbis-shims/lsfg/lsfg_backend.o	_ZN4lsfg7BackendD1Ev	lsfg::Backend::~Backend()
+T	36	shim/orbis-shims/lsfg/lsfg_backend.o	_ZNK4lsfg7Backend10FrameImageEj	lsfg::Backend::FrameImage(unsigned int) const
+T	36	shim/orbis-shims/lsfg/lsfg_backend.o	_ZNK4lsfg7Backend10FrameImageEv	lsfg::Backend::FrameImage() const
+T	17	shim/orbis-shims/lsfg/lsfg_backend.o	_ZNK4lsfg7Backend11OutputImageEv	lsfg::Backend::OutputImage() const
+T	865	shim/orbis-shims/lsfg/lsfg_translate.o	_ZN4lsfg13DescribeSpirvENSt3__14spanIKjLm18446744073709551615EEE	lsfg::DescribeSpirv(std::__1::span<unsigned int const, 18446744073709551615ul>)
+T	856	shim/orbis-shims/lsfg/lsfg_translate.o	_ZN4lsfg19SpirvCapabilityNameEj	lsfg::SpirvCapabilityName(unsigned int)
+T	164	shim/orbis-shims/orbis_eeprof.o	_Z15OrbisEEProfMarkv	OrbisEEProfMark()
+T	56	shim/orbis-shims/orbis_eeprof.o	_Z16OrbisGSProfStartv	OrbisGSProfStart()
+T	801	shim/orbis-shims/orbis_eeprof.o	_Z16OrbisJitRegisterPKcPKvmmS0_	OrbisJitRegister(char const*, void const*, unsigned long, unsigned long, char const*)
+T	909	shim/orbis-shims/orbis_eeprof.o	_Z19OrbisAutoProfSecondffff	OrbisAutoProfSecond(float, float, float, float)
+T	99	shim/orbis-shims/ps5_framegen.o	_ZN3ps58framegen12interpolator13take_gpu_timeERdS2_RjS2_	ps5::framegen::interpolator::take_gpu_time(double&, double&, unsigned int&, double&)
+T	2423	shim/orbis-shims/ps5_framegen.o	_ZN3ps58framegen12interpolator6createEP18VkPhysicalDevice_TP10VkDevice_TjjRNSt3__112basic_stringIcNS6_11char_traitsIcEENS6_9allocatorIcEEEE8VkFormat	ps5::framegen::interpolator::create(VkPhysicalDevice_T*, VkDevice_T*, unsigned int, unsigned int, std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char> >&, VkFormat)
+T	4320	shim/orbis-shims/ps5_framegen.o	_ZN3ps58framegen12interpolator6recordEP17VkCommandBuffer_Tb	ps5::framegen::interpolator::record(VkCommandBuffer_T*, bool)
+T	8	shim/orbis-shims/ps5_framegen.o	_ZN3ps58framegen12interpolator7advanceEv	ps5::framegen::interpolator::advance()
+T	3043	shim/orbis-shims/ps5_framegen.o	_ZN3ps58framegen12interpolator7destroyEv	ps5::framegen::interpolator::destroy()
+T	266	shim/orbis-shims/ps5_framegen.o	_ZN3ps58framegen12interpolator7prepareEP17VkCommandBuffer_T	ps5::framegen::interpolator::prepare(VkCommandBuffer_T*)
+T	177	shim/orbis-shims/ps5_framegen.o	_ZN3ps58framegen12interpolatorD1Ev	ps5::framegen::interpolator::~interpolator()
+T	23	shim/orbis-shims/ps5_framegen.o	_ZNK3ps58framegen12interpolator11frame_imageEv	ps5::framegen::interpolator::frame_image() const
+T	24	shim/orbis-shims/ps5_framegen.o	_ZNK3ps58framegen12interpolator14previous_imageEv	ps5::framegen::interpolator::previous_image() const
+T	105	tests/ctest/core/StubHost.o	_ZN4Host16ReportErrorAsyncENSt3__117basic_string_viewIcNS0_11char_traitsIcEEEES4_	Host::ReportErrorAsync(std::__1::basic_string_view<char, std::__1::char_traits<char> >, std::__1::basic_string_view<char, std::__1::char_traits<char> >)
+T	1	tests/ctest/core/StubHost.o	_ZN4Host17BeginPresentFrameEv	Host::BeginPresentFrame()
+T	89	tests/ctest/core/StubHost.o	_ZN4Host19AcquireRenderWindowEb	Host::AcquireRenderWindow(bool)
+T	1	tests/ctest/core/StubHost.o	_ZN4Host19ReleaseRenderWindowEv	Host::ReleaseRenderWindow()
+?	0	(nowhere)	__dso_handle	__dso_handle
+?	0	(nowhere)	g_orbis_watermark_w	g_orbis_watermark_w
+?	0	(nowhere)	g_orbis_test_build	g_orbis_test_build
+?	0	(nowhere)	g_orbis_filter_cycle	g_orbis_filter_cycle
+?	0	(nowhere)	_Z19OrbisBezelDirectoryv	OrbisBezelDirectory()
+?	0	(nowhere)	g_orbis_watermark	g_orbis_watermark
+?	0	(nowhere)	_Z16OrbisGameIniPathv	OrbisGameIniPath()
+?	0	(nowhere)	g_orbis_watermark_h	g_orbis_watermark_h
+?	0	(nowhere)	_Z20OrbisTexturesGameDirRKNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEERS5_	OrbisTexturesGameDir(std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char> > const&, std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char> >&)
+?	0	(nowhere)	g_ps6_frameskip	g_ps6_frameskip
+?	0	(nowhere)	g_ps6_fs_stats	g_ps6_fs_stats
+?	0	(nowhere)	g_ps6_fastskip	g_ps6_fastskip
+?	0	(nowhere)	g_ps6_maxskip	g_ps6_maxskip
+?	0	(nowhere)	g_ps6_hide_present	g_ps6_hide_present
+?	0	(nowhere)	g_orbis_fw_version	g_orbis_fw_version
+?	0	(nowhere)	_Z19OrbisLaunchPathTextv	OrbisLaunchPathText()
+?	0	(nowhere)	g_orbis_stick_deflection	g_orbis_stick_deflection
+?	0	(nowhere)	_Z12OrbisExitAppi	OrbisExitApp(int)
+?	0	(nowhere)	vk_icdGetInstanceProcAddr	vk_icdGetInstanceProcAddr
+?	0	(nowhere)	g_orbis_sw_on_gl	g_orbis_sw_on_gl

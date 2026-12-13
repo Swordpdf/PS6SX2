@@ -1,0 +1,729 @@
+diff --git a/pcsx2/GS/GS.cpp b/pcsx2/GS/GS.cpp
+index abe493e..a5a1b52 100644
+--- a/pcsx2/GS/GS.cpp
++++ b/pcsx2/GS/GS.cpp
+@@ -461,8 +461,15 @@ void GSwriteCSR(u32 csr)
+ 	g_gs_renderer->WriteCSR(csr);
+ }
+ 
++// ps6sx2 plan D: the GS stream to the in-game module - the core sets these (core_main.cpp gss_*), called on the GS thread
++void (*g_ps6_gsrec_xfer)(int path, const u8* data, u32 bytes) = nullptr;
++void (*g_ps6_gsrec_vsync)(u32 field) = nullptr;
++void (*g_ps6_gsrec_fifo)(u32 qwc) = nullptr;
++
+ void GSInitAndReadFIFO(u8* mem, u32 size)
+ {
++	if (g_ps6_gsrec_fifo)
++		g_ps6_gsrec_fifo(size);
+ 	GL_PERF("Init and read FIFO %u qwc", size);
+ 	g_gs_renderer->InitReadFIFO(mem, size);
+ 	g_gs_renderer->ReadFIFO(mem, size);
+@@ -473,28 +480,44 @@ void GSReadLocalMemoryUnsync(u8* mem, u32 qwc, u64 BITBLITBUF, u64 TRXPOS, u64 T
+ 	g_gs_renderer->ReadLocalMemoryUnsync(mem, qwc, GIFRegBITBLTBUF{BITBLITBUF}, GIFRegTRXPOS{TRXPOS}, GIFRegTRXREG{TRXREG});
+ }
+ 
++// ps6sx2 plan D probe: how much the GS gets per GIF path (the stream a GS elsewhere would need)
++unsigned long long g_ps6_gif_bytes[4], g_ps6_gif_calls;
+ void GSgifTransfer(const u8* mem, u32 size)
+ {
++	g_ps6_gif_bytes[3] += size * 16ull, g_ps6_gif_calls++;
++	if (g_ps6_gsrec_xfer)
++		g_ps6_gsrec_xfer(3, mem, size * 16u);
+ 	g_gs_renderer->Transfer<3>(mem, size);
+ }
+ 
+ void GSgifTransfer1(u8* mem, u32 addr)
+ {
++	g_ps6_gif_bytes[0] += 0x4000 - addr, g_ps6_gif_calls++;
++	if (g_ps6_gsrec_xfer)
++		g_ps6_gsrec_xfer(0, mem + addr, 0x4000 - addr);
+ 	g_gs_renderer->Transfer<0>(const_cast<u8*>(mem) + addr, (0x4000 - addr) / 16);
+ }
+ 
+ void GSgifTransfer2(u8* mem, u32 size)
+ {
++	g_ps6_gif_bytes[1] += size * 16ull, g_ps6_gif_calls++;
++	if (g_ps6_gsrec_xfer)
++		g_ps6_gsrec_xfer(1, mem, size * 16u);
+ 	g_gs_renderer->Transfer<1>(const_cast<u8*>(mem), size);
+ }
+ 
+ void GSgifTransfer3(u8* mem, u32 size)
+ {
++	g_ps6_gif_bytes[2] += size * 16ull, g_ps6_gif_calls++;
++	if (g_ps6_gsrec_xfer)
++		g_ps6_gsrec_xfer(2, mem, size * 16u);
+ 	g_gs_renderer->Transfer<2>(const_cast<u8*>(mem), size);
+ }
+ 
+ void GSvsync(u32 field, bool registers_written)
+ {
++	if (g_ps6_gsrec_vsync) // before the flush: the module's GS replays this vsync from the same point
++		g_ps6_gsrec_vsync(field);
+ 	{
+ 		static bool logged = false;
+ 		if (!logged) { logged = true; printf("[dbg] gsvsync called field=%u\n", field); fflush(stdout); }
+diff --git a/pcsx2/GS/GSState.cpp b/pcsx2/GS/GSState.cpp
+index f00cae5..c6a0ea9 100644
+--- a/pcsx2/GS/GSState.cpp
++++ b/pcsx2/GS/GSState.cpp
+@@ -2504,6 +2504,8 @@ u32 GSState::CalcMask(int exp, int max_exp)
+ 	return (1 << std::min(amount, 23)) - 1;
+ }
+ 
++extern bool g_ps6_skip_flush; // ps6sx2 core (GSRendererSW.cpp)
++extern void g_ps6_note_skipped_draw(u32 fbp, bool shown);
+ void GSState::FlushPrim()
+ {
+ 	if (m_index->tail > 0)
+@@ -2570,6 +2572,8 @@ void GSState::FlushPrim()
+ 			pxAssert((int)unused < GSUtil::GetVertexCount(PRIM->PRIM));
+ 		}
+ 
++		if (!g_ps6_skip_flush) // ps6sx2 core: a skipped frame's draw keeps only the vertex bookkeeping below (GSRendererSW.cpp)
++		{
+ 		// If the PSM format of Z is invalid, but it is masked (no write) and ZTST is set to ALWAYS pass (no test, just allow)
+ 		// we can ignore the Z format, since it won't be used in the draw (Star Ocean 3 transitions)
+ #ifdef PCSX2_DEVBUILD
+@@ -2664,6 +2668,12 @@ void GSState::FlushPrim()
+ 			}
+ 		}
+ 
++		}
++		else
++			g_ps6_note_skipped_draw(m_context->FRAME.FBP,
++				(m_regs->DISP[0].DISPFB.FBP == m_context->FRAME.FBP && m_regs->PMODE.EN1) ||
++					(m_regs->DISP[1].DISPFB.FBP == m_context->FRAME.FBP && m_regs->PMODE.EN2));
++
+ 		idx_buff.tail = 0;
+ 		vtx_buff.head = 0;
+ 
+diff --git a/pcsx2/GS/Renderers/Common/GSRenderer.cpp b/pcsx2/GS/Renderers/Common/GSRenderer.cpp
+index b20e09c..01d0824 100644
+--- a/pcsx2/GS/Renderers/Common/GSRenderer.cpp
++++ b/pcsx2/GS/Renderers/Common/GSRenderer.cpp
+@@ -7,6 +7,9 @@
+ #include "GS/Renderers/Common/GSRenderer.h"
+ #include "GS/Renderers/Common/GSFunctionMap.h" // vk-285-28: GSCodeReserve (the [rec] line)
+ extern "C" int sceKernelAvailableFlexibleMemorySize(unsigned long long* size); // vk-285-28
++#ifdef PS2GS_MODULE
++#include "GS/Renderers/Vulkan/GSDeviceVK.h" // ps6sx2 tvgs12b: the fence counters (TvSnapshotAsync)
++#endif
+ #include "GS/GSCapture.h"
+ #include "GS/GSDump.h"
+ #include "GS/GSGL.h"
+@@ -3596,6 +3599,168 @@ bool GSRenderer::IsIdleFrame() const
+ 	return (m_last_draw_n == s_n && m_last_transfer_n == s_transfer_n);
+ }
+ 
++#ifdef PS2GS_MODULE
++// ps6sx2 tvgs12b (2026-12-12, AI-assisted): the frame copy for the game's in-game TV without waiting for the GPU.
++// SaveSnapshotToMemory flushes and waits for every queued command buffer on each copy: with the game's frame ahead on the
++// GPU that was 850 ms of every second on the GS thread (vk_async on). Here each call records a copy (stretch into a
++// render target + download) into one of three slots and returns the newest copy the GPU has already finished, so the
++// TV runs a copy behind and the GS thread never waits (only the very first picture is waited for).
++namespace
++{
++	struct TvSlot
++	{
++		std::unique_ptr<GSDownloadTexture> dl;
++		u32 w = 0, h = 0; // the copy's size (the aspect-correct draw rectangle)
++		u64 counter = 0; // the command buffer the copy was recorded into
++		bool pending = false;
++		std::chrono::steady_clock::time_point t_rec; // tvgs12c: when the copy was recorded (the picture's age at the TV)
++	};
++	TvSlot s_tv[3];
++	u32 s_tv_next = 0;
++	std::vector<u32> s_tv_last; // the last finished picture, out_w x out_h
++	unsigned long long s_tv_age_n = 0, s_tv_age_ns = 0, s_tv_age_max_ns = 0; // tvgs12c: record -> collect
++	u32 s_tv_out_w = 0, s_tv_out_h = 0; // tvgs12d: the TV picture's size (from the frame calls) for the present hook
++	bool s_tv_hooked = false; // tvgs12d: the present hook records the copies
++	u32 s_tv_last_w = 0, s_tv_last_h = 0;
++
++	bool TvCollect(TvSlot& t, u32 out_w, u32 out_h)
++	{
++		t.dl->Flush(); // a finished copy: returns at once
++		t.pending = false;
++		const unsigned long long age = static_cast<unsigned long long>(
++			std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t.t_rec).count());
++		s_tv_age_n++, s_tv_age_ns += age;
++		if (age > s_tv_age_max_ns)
++			s_tv_age_max_ns = age;
++		const GSVector4i rc(0, 0, t.w, t.h);
++		if (!t.dl->Map(rc))
++			return false;
++		const u32 cw = std::min(t.w, out_w), ch = std::min(t.h, out_h);
++		s_tv_last.assign(static_cast<size_t>(out_w) * out_h, 0);
++		StringUtil::StrideMemCpy(s_tv_last.data() + static_cast<size_t>((out_h - ch) / 2) * out_w + (out_w - cw) / 2,
++			out_w * sizeof(u32), t.dl->GetMapPointer(), t.dl->GetMapPitch(), cw * sizeof(u32), ch);
++		t.dl->Unmap();
++		s_tv_last_w = out_w, s_tv_last_h = out_h;
++		return true;
++	}
++} // namespace
++
++void GSRenderer::TvSnapshotReset()
++{
++	for (TvSlot& t : s_tv)
++		t.dl.reset(), t.w = t.h = 0, t.counter = 0, t.pending = false;
++	s_tv_next = 0;
++	s_tv_out_w = s_tv_out_h = 0;
++	s_tv_last.clear();
++	s_tv_last_w = s_tv_last_h = 0;
++}
++
++// tvgs12c: the TV pictures' age when collected (recorded -> collected), since the last call: count, total, longest
++void ps2gs_tv_age(unsigned long long* n, unsigned long long* ns, unsigned long long* max_ns)
++{
++	*n = s_tv_age_n, *ns = s_tv_age_ns, *max_ns = s_tv_age_max_ns;
++	s_tv_age_n = s_tv_age_ns = s_tv_age_max_ns = 0;
++}
++
++bool GSRenderer::TvSnapshotAsync(u32 out_w, u32 out_h, u32* out, u32* fresh, bool submit)
++{
++	*fresh = 0;
++	GSDeviceVK* const vk = GSDeviceVK::GetInstance();
++	// 1. the newest copy the GPU has finished (older finished ones are dropped)
++	const u64 done = vk->GetCompletedFenceCounter();
++	int best = -1;
++	for (int i = 0; i < 3; i++)
++		if (s_tv[i].pending && s_tv[i].counter <= done && (best < 0 || s_tv[i].counter > s_tv[best].counter))
++			best = i;
++	if (best >= 0)
++	{
++		for (int i = 0; i < 3; i++)
++			if (i != best && s_tv[i].pending && s_tv[i].counter <= s_tv[best].counter)
++				s_tv[i].dl->Flush(), s_tv[i].pending = false;
++		if (TvCollect(s_tv[best], out_w, out_h))
++			*fresh = 1;
++	}
++	s_tv_out_w = out_w, s_tv_out_h = out_h;
++	// 2. the next copy - here only when the present hook does not record it (tvgs12d), or for the very first picture
++	const bool recorded = (!s_tv_hooked || s_tv_last.empty()) && TvSnapshotRecord(out_w, out_h, submit);
++	// 3. no picture yet (the first call): wait for the copy just recorded, once
++	if (s_tv_last.empty() && recorded)
++	{
++		int newest = -1;
++		for (int i = 0; i < 3; i++)
++			if (s_tv[i].pending && (newest < 0 || s_tv[i].counter > s_tv[newest].counter))
++				newest = i;
++		if (newest >= 0 && TvCollect(s_tv[newest], out_w, out_h))
++			*fresh = 1;
++	}
++	if (s_tv_last.empty() || s_tv_last_w != out_w || s_tv_last_h != out_h)
++		return false;
++	std::memcpy(out, s_tv_last.data(), s_tv_last.size() * sizeof(u32));
++	return true;
++}
++
++// tvgs12d: one copy into a free ring slot (false: none free - all three still on the GPU - or no frame)
++bool GSRenderer::TvSnapshotRecord(u32 out_w, u32 out_h, bool submit)
++{
++	GSDeviceVK* const vk = GSDeviceVK::GetInstance();
++	int slot = -1;
++	for (u32 k = 0; k < 3 && slot < 0; k++)
++		if (!s_tv[(s_tv_next + k) % 3].pending)
++			slot = static_cast<int>((s_tv_next + k) % 3);
++	GSTexture* const current = g_gs_device->GetCurrent();
++	if (slot >= 0 && current)
++	{
++		TvSlot& t = s_tv[slot];
++		const GSVector4i src_rect(CalculateDrawSrcRect(current, m_real_size));
++		const GSVector4 src_uv(GSVector4(src_rect) / GSVector4(current->GetSize()).xyxy());
++		const bool is_progressive = (GetVideoMode() == GSVideoMode::SDTV_480P);
++		const GSVector4 draw_rect = CalculateDrawDstRect(out_w, out_h, src_rect, current->GetSize(),
++			GSDisplayAlignment::LeftOrTop, false, is_progressive);
++		const u32 dw = std::min(static_cast<u32>(draw_rect.z - draw_rect.x), out_w);
++		const u32 dh = std::min(static_cast<u32>(draw_rect.w - draw_rect.y), out_h);
++		if (dw && dh)
++		{
++			if (!t.dl || t.w != dw || t.h != dh)
++			{
++				t.dl.reset(g_gs_device->CreateDownloadTexture(dw, dh, GSTexture::Format::Color).release());
++				t.w = dw, t.h = dh;
++			}
++			GSTexture* rt = t.dl ? g_gs_device->CreateRenderTarget(dw, dh, GSTexture::Format::Color, false) : nullptr;
++			if (rt)
++			{
++				const GSVector4i rc(0, 0, dw, dh);
++				g_gs_device->StretchRect(current, src_uv, rt, GSVector4(rc), ShaderConvert::TRANSPARENCY_FILTER, Biln);
++				t.dl->CopyFromTexture(rc, rt, rc, 0);
++				t.counter = vk->GetCurrentFenceCounter();
++				t.pending = true;
++				t.t_rec = std::chrono::steady_clock::now();
++				s_tv_next = (static_cast<u32>(slot) + 1) % 3;
++				g_gs_device->Recycle(rt);
++				// tvgs12c: off to the GPU now (vk_async: no wait), not with the next vsync's command buffer 16.7 ms later
++				if (submit)
++					vk->ExecuteCommandBuffer(false);
++				return true;
++			}
++		}
++	}
++	return false;
++}
++
++// tvgs12d: GSDeviceVK::BeginPresent's surfaceless path calls this right before its per-vsync submit, so the TV copy
++// goes to the GPU with its own frame (not with the next vsync's command buffer, 16.7 ms later) at no extra submit
++void (*g_ps2gs_present_hook)() = nullptr;
++static void TvPresentHook()
++{
++	if (g_gs_renderer && s_tv_out_w && s_tv_out_h)
++		g_gs_renderer->TvSnapshotRecord(s_tv_out_w, s_tv_out_h, false);
++}
++void ps2gs_tv_hook(bool on)
++{
++	s_tv_hooked = on;
++	g_ps2gs_present_hook = on ? TvPresentHook : nullptr;
++}
++#endif
++
+ bool GSRenderer::SaveSnapshotToMemory(u32 window_width, u32 window_height, bool apply_aspect, bool crop_borders,
+ 	u32* width, u32* height, std::vector<u32>* pixels)
+ {
+diff --git a/pcsx2/GS/Renderers/Common/GSRenderer.h b/pcsx2/GS/Renderers/Common/GSRenderer.h
+index 5f6f8d4..a2ae8d3 100644
+--- a/pcsx2/GS/Renderers/Common/GSRenderer.h
++++ b/pcsx2/GS/Renderers/Common/GSRenderer.h
+@@ -51,6 +51,12 @@ public:
+ 
+ 	bool IsIdleFrame() const;
+ 
++#ifdef PS2GS_MODULE
++	// ps6sx2 tvgs12b: the in-game TV's frame copy without a GPU wait (GSRenderer.cpp)
++	bool TvSnapshotAsync(u32 out_w, u32 out_h, u32* out, u32* fresh, bool submit);
++	bool TvSnapshotRecord(u32 out_w, u32 out_h, bool submit);
++	void TvSnapshotReset();
++#endif
+ 	bool SaveSnapshotToMemory(u32 window_width, u32 window_height, bool apply_aspect, bool crop_borders,
+ 		u32* width, u32* height, std::vector<u32>* pixels);
+ 
+diff --git a/pcsx2/GS/Renderers/SW/GSRendererSW.cpp b/pcsx2/GS/Renderers/SW/GSRendererSW.cpp
+index 1d5c1ca..e623eee 100644
+--- a/pcsx2/GS/Renderers/SW/GSRendererSW.cpp
++++ b/pcsx2/GS/Renderers/SW/GSRendererSW.cpp
+@@ -8,6 +8,11 @@
+ 
+ #include "common/StringUtil.h"
+ 
++#include <algorithm>
++#include <chrono>
++#include <time.h>
++#include <utility>
++
+ class GSTexture;
+ extern int g_orbis_swtex; // eerec-279
+ extern int g_orbis_diag; // eerec-280
+@@ -19,6 +24,27 @@ void OrbisDiagTexture(const char* tag, GSTexture* t);
+ // GSRenderer.cpp prints them as the [swsync] line under [load].
+ extern unsigned long long g_orbis_sw_sync_n[8], g_orbis_sw_sync_ticks[8];
+ 
++// ps6sx2 core (2026-12-11, AI-assisted): frame skip for the software renderer, driven by the core payload
++// (ps5/coreorbis/ps6core/core_main.cpp; the app leaves g_ps6_frameskip at 0 = off). The game logic keeps full speed while
++// the GS draws only some game frames: 1 = every other frame, 2 = only while the GS thread runs slower than real time, up
++// to g_ps6_maxskip frames in a row. A shown-but-hidden vsync also skips reading the picture out (GetOutput). Frames are the game's own: a flip (the shown circuit's DISPFB changing) reaches the GS thread one vsync
++// after the game makes it, so the frame boundary is predicted from the flip period (1 = 60 fps, 2 = 30 fps, up to 4).
++// A frame whose draws were skipped is never shown (g_ps6_hide_present, read by the core's present hook). A game that does
++// not flip (one fixed display buffer) is never skipped.
++extern "C" int g_ps6_frameskip;
++extern "C" int g_ps6_hide_present;
++extern "C" int g_ps6_maxskip;
++extern "C" unsigned long long g_ps6_fs_stats[8]; // drawn frames, skipped frames, skipped draws, flips, flip period, -
++extern double GetVerticalFrequency();
++#include "PerformanceMetrics.h" // the internal-FPS method: how PCSX2 itself tells a new game frame
++#include "MTGS.h" // GetCurrentVsyncQueueSize: the vsyncs the EE has queued for the GS, this one included
++static bool s_ps6_skip_draws = false;
++bool g_ps6_skip_flush = false; // GSState::FlushPrim drops a skipped frame's draws before any of their setup
++extern "C" int g_ps6_fastskip; // core_main.cpp (live fastskip=)
++static int s_ps6_draws = 0, s_ps6_first_fbp = -1, s_ps6_last_fbp = -1;
++int g_ps6_trace = 0; // ps6sx2 core: vsyncs left to trace (the watchdog sets it from /data/ps6core/trace.txt)
++static int s_ps6_fb_blits = 0; // draws into a shown framebuffer since the last vsync (PCSX2's DISPFBBlit frame signal)
++
+ MULTI_ISA_UNSHARED_IMPL;
+ 
+ GSRenderer* CURRENT_ISA::makeGSRendererSW(int threads)
+@@ -83,6 +109,100 @@ void GSRendererSW::VSync(u32 field, bool registers_written, bool idle_frame)
+ {
+ 	Sync(0); // IncAge might delete a cached texture in use
+ 
++	if (g_ps6_frameskip > 0) // ps6sx2 core: the frame skip's state at this vsync (see the top of the file)
++	{
++		static u64 s_v = 0, s_last_flip = 0;
++		static bool s_have_flip = false, s_skip = false, s_ended_skipped = false;
++		static int s_run = 0; // frames skipped in a row
++		static u64 s_last_dispfb = ~0ull;
++		static int s_m = 1;
++		static double s_t[16] = {};
++		const u64 v = ++s_v;
++		{ // the GS thread's CPU time over the interval that ends here, on a drawn or a skipped frame
++			static u64 s_cpu_last = 0;
++			struct timespec ts;
++			clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
++			const u64 c = static_cast<u64>(ts.tv_sec) * 1000000000ull + static_cast<u64>(ts.tv_nsec);
++			if (s_cpu_last)
++				g_ps6_fs_stats[s_ps6_skip_draws ? 7 : 6] += c - s_cpu_last;
++			s_cpu_last = c;
++		}
++		const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
++		s_t[v & 15] = now;
++		// a new game frame at this vsync: the shown circuit's DISPFB changed (base or offsets), or PCSX2's own internal-FPS
++		// signal says so - the game wrote GS privileged registers (its flip) or drew into a shown framebuffer (blit games)
++		const u64 dispfb = m_regs->DISP[m_regs->PMODE.EN2 ? 1 : 0].DISPFB.U64;
++		const int blits = std::exchange(s_ps6_fb_blits, 0);
++		const auto method = PerformanceMetrics::GetInternalFPSMethod();
++		const bool new_frame = method == PerformanceMetrics::InternalFPSMethod::GSPrivilegedRegister ? registers_written :
++							   method == PerformanceMetrics::InternalFPSMethod::DISPFBBlit       ? blits > 0 :
++																								   false;
++		const bool flip = (s_last_dispfb != ~0ull && dispfb != s_last_dispfb) || new_frame;
++		s_last_dispfb = dispfb;
++		g_ps6_fs_stats[5] = static_cast<unsigned long long>(method);
++		if (g_ps6_trace > 0)
++		{
++			static FILE* tf = nullptr;
++			if (!tf)
++				tf = fopen("/data/ps6core/trace-out.txt", "w");
++			g_ps6_trace--;
++			if (tf)
++			fprintf(tf, "[ps6trace] v %llu rw %d pmode %d%d dispfb1 %05x/%d,%d dispfb2 %05x/%d,%d draws %d (first fbp %05x last %05x) into shown %d | skip %d\n",
++				static_cast<unsigned long long>(v), registers_written ? 1 : 0, m_regs->PMODE.EN1, m_regs->PMODE.EN2,
++				m_regs->DISP[0].DISPFB.Block(), m_regs->DISP[0].DISPFB.DBX, m_regs->DISP[0].DISPFB.DBY,
++				m_regs->DISP[1].DISPFB.Block(), m_regs->DISP[1].DISPFB.DBX, m_regs->DISP[1].DISPFB.DBY,
++				s_ps6_draws, s_ps6_first_fbp & 0xfffff, s_ps6_last_fbp & 0xfffff, blits, s_skip ? 1 : 0);
++			if (tf && g_ps6_trace == 0)
++			{
++				fclose(tf);
++				tf = nullptr;
++			}
++		}
++		s_ps6_draws = 0, s_ps6_first_fbp = s_ps6_last_fbp = -1;
++		if (flip)
++		{
++			g_ps6_fs_stats[3]++;
++			if (s_have_flip)
++				s_m = static_cast<int>(std::clamp<u64>(v - s_last_flip, 1, 4));
++			s_last_flip = v;
++			s_have_flip = true;
++		}
++		if (!s_have_flip || v - s_last_flip > 8)
++		{
++			s_skip = s_ended_skipped = false;
++			s_run = 0;
++			g_ps6_hide_present = 0;
++		}
++		else if (v - s_last_flip == static_cast<u64>(s_m - 1)) // the next flip is due at the next vsync: a frame ends here
++		{
++			s_ended_skipped = s_skip;
++			s_run = s_skip ? s_run + 1 : 0;
++			g_ps6_fs_stats[s_skip ? 1 : 0]++;
++			if (g_ps6_frameskip == 1)
++				s_skip = !s_ended_skipped;
++			else
++			{
++				// behind: the EE has already queued the next vsync (the GS is a frame or more late), or the GS thread's
++				// vsyncs came slower than real time over the last few frames
++				const int n = std::min(4 * s_m, 15);
++				const double period = 1.0 / std::max(GetVerticalFrequency(), 1.0);
++				const bool behind = MTGS::GetCurrentVsyncQueueSize() >= 2 ||
++									(v > static_cast<u64>(n) && (now - s_t[(v - n) & 15]) / n > 1.01 * period);
++				s_skip = behind && s_run < std::clamp(g_ps6_maxskip, 1, 12);
++			}
++		}
++		// the picture shown from a flip on is the frame that ended last; with a flip every vsync that frame ends at this
++		// very vsync (the check above), so this comes after it - one vsync early, a skipped frame's stale buffer (black in
++		// a game's loading screen) showed every other flip
++		if (flip)
++			g_ps6_hide_present = s_ended_skipped ? 1 : 0;
++		g_ps6_fs_stats[4] = static_cast<unsigned long long>(s_m);
++		s_ps6_skip_draws = s_skip;
++	}
++	else
++		s_ps6_skip_draws = false;
++	g_ps6_skip_flush = s_ps6_skip_draws && g_ps6_fastskip;
++
+ 	/*
+ 	int draw[8], sum = 0;
+ 
+@@ -110,6 +230,8 @@ void GSRendererSW::VSync(u32 field, bool registers_written, bool idle_frame)
+ 
+ GSTexture* GSRendererSW::GetOutput(int i, float& scale, int& y_offset)
+ {
++	if (g_ps6_hide_present) // ps6sx2 core: this vsync shows a skipped frame, which is never presented
++		return nullptr;
+ 	Sync(1);
+ 
+ 	{
+@@ -418,8 +540,34 @@ void GSVertexSWInitStatic()
+ 
+ MULTI_ISA_UNSHARED_END
+ 
++void g_ps6_note_skipped_draw(u32 fbp, bool shown)
++{
++	g_ps6_fs_stats[2]++;
++	s_ps6_draws++;
++	if (s_ps6_first_fbp < 0)
++		s_ps6_first_fbp = static_cast<int>(fbp << 5);
++	s_ps6_last_fbp = static_cast<int>(fbp << 5);
++	if (shown)
++		s_ps6_fb_blits++;
++}
++
+ void GSRendererSW::Draw()
+ {
++	if (g_ps6_frameskip > 0) // ps6sx2 core: PCSX2's DISPFBBlit frame signal, counted for skipped draws too
++	{
++		const u32 fbp = m_context->FRAME.FBP;
++		s_ps6_draws++;
++		if (s_ps6_first_fbp < 0)
++			s_ps6_first_fbp = static_cast<int>(fbp << 5);
++		s_ps6_last_fbp = static_cast<int>(fbp << 5);
++		if ((m_regs->DISP[0].DISPFB.FBP == fbp && m_regs->PMODE.EN1) || (m_regs->DISP[1].DISPFB.FBP == fbp && m_regs->PMODE.EN2))
++			s_ps6_fb_blits++;
++	}
++	if (s_ps6_skip_draws) // ps6sx2 core: a skipped frame (see the top of the file)
++	{
++		g_ps6_fs_stats[2]++;
++		return;
++	}
+ 	{
+ 		static unsigned long long draws = 0;
+ 		unsigned long long n = draws++;
+diff --git a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
+index 40e7a61..63a347e 100644
+--- a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
++++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
+@@ -417,11 +417,21 @@ enum : u32
+ 	MAX_INPUT_ATTACHMENT_IMAGE_DESCRIPTORS_PER_FRAME = MAX_DRAW_CALLS_PER_FRAME,
+ 	MAX_DESCRIPTOR_SETS_PER_FRAME = MAX_DRAW_CALLS_PER_FRAME * 2,
+ 
++#ifdef PS2GS_MODULE
++	// ps6sx2 plan D: the GS inside the in-game module has a fixed slice of GPU memory (tens of MiB), not a console's
++	// worth: small streaming buffers (a texture upload over half the upload buffer takes its own staging buffer).
++	VERTEX_BUFFER_SIZE = 8 * 1024 * 1024,
++	INDEX_BUFFER_SIZE = 4 * 1024 * 1024,
++	VERTEX_UNIFORM_BUFFER_SIZE = 1 * 1024 * 1024,
++	FRAGMENT_UNIFORM_BUFFER_SIZE = 1 * 1024 * 1024,
++	TEXTURE_BUFFER_SIZE = 8 * 1024 * 1024,
++#else
+ 	VERTEX_BUFFER_SIZE = 32 * 1024 * 1024,
+ 	INDEX_BUFFER_SIZE = 16 * 1024 * 1024,
+ 	VERTEX_UNIFORM_BUFFER_SIZE = 8 * 1024 * 1024,
+ 	FRAGMENT_UNIFORM_BUFFER_SIZE = 8 * 1024 * 1024,
+ 	TEXTURE_BUFFER_SIZE = 64 * 1024 * 1024,
++#endif
+ };
+ 
+ 
+@@ -1320,6 +1330,10 @@ bool GSDeviceVK::CreateAllocator()
+ 	ci.physicalDevice = m_physical_device;
+ 	ci.device = m_device;
+ 	ci.instance = m_instance;
++#ifdef PS2GS_MODULE
++	// ps6sx2 plan D: VMA's default 256 MiB blocks would not fit the GS's slice of GPU memory
++	ci.preferredLargeHeapBlockSize = 4 * 1024 * 1024;
++#endif
+ 
+ 	if (m_optional_extensions.vk_ext_memory_budget)
+ 		ci.flags |= VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT;
+@@ -2657,10 +2671,43 @@ void OrbisVkGpuProfSecond()
+ }
+ #endif
+ 
++#ifdef PS2GS_MODULE
++void ps2gs_logf(const char* fmt, ...);
++// ps6sx2 tvgs10 (AI-assisted): inside the game a fence wait without end hung the GS (12-12, an intro movie, no driver hang
++// report). Waits are 2 s steps, each one logged with the fence's state; after 10 s the GS gives up: abort() is the
++// module's __wrap_abort, which takes the GS thread back to its loop - the game goes on.
++static VkResult PS2GSWaitFence(VkDevice dev, VkFence* fence, const char* where, u32 index, u64 counter, u64 next, u64 completed)
++{
++	for (int i = 0;; i++)
++	{
++		const VkResult r = vkWaitForFences(dev, 1, fence, VK_TRUE, 2000000000ull);
++		if (r != VK_TIMEOUT)
++		{
++			if (i)
++				ps2gs_logf("ps2gs: %s: fence of buffer %u signalled after %d s more (result %d)\n", where, index, 2 * i, (int)r);
++			return r;
++		}
++		ps2gs_logf("ps2gs: %s: fence of buffer %u (counter %llu, next %llu, completed %llu) not signalled after %d s "
++				   "(status %d)\n", where, index, (unsigned long long)counter, (unsigned long long)next,
++			(unsigned long long)completed, 2 * (i + 1), (int)vkGetFenceStatus(dev, *fence));
++		if (i == 4)
++		{
++			ps2gs_logf("ps2gs: %s: giving up after 10 s - the GS stops (switch tvgs off and on for a new one)\n", where);
++			abort();
++		}
++	}
++}
++#endif
++
+ void GSDeviceVK::WaitForCommandBufferCompletion(u32 index)
+ {
+ 	// Wait for this command buffer to be completed.
++#ifdef PS2GS_MODULE
++	const VkResult res = PS2GSWaitFence(m_device, &m_frame_resources[index].fence, "command buffer wait", index,
++		m_frame_resources[index].fence_counter, m_next_fence_counter, m_completed_fence_counter);
++#else
+ 	const VkResult res = vkWaitForFences(m_device, 1, &m_frame_resources[index].fence, VK_TRUE, UINT64_MAX);
++#endif
+ 	if (res != VK_SUCCESS)
+ 	{
+ 		LOG_VULKAN_ERROR(res, "vkWaitForFences failed: ");
+@@ -3535,7 +3582,11 @@ void GSDeviceVK::WaitForSpinCompletion(u32 index)
+ 	if (!resources.in_progress)
+ 		return;
+ 
++#ifdef PS2GS_MODULE
++	const VkResult res = PS2GSWaitFence(m_device, &resources.fence, "spin wait", index, 0, m_next_fence_counter, m_completed_fence_counter);
++#else
+ 	const VkResult res = vkWaitForFences(m_device, 1, &resources.fence, VK_TRUE, UINT64_MAX);
++#endif
+ 	if (res != VK_SUCCESS)
+ 	{
+ 		LOG_VULKAN_ERROR(res, "vkWaitForFences failed: ");
+@@ -4059,6 +4110,11 @@ GSDevice::PresentResult GSDeviceVK::BeginPresent(bool frame_skip)
+ 	// If we're running surfaceless, kick the command buffer so we don't run out of descriptors.
+ 	if (!m_swap_chain)
+ 	{
++#ifdef PS2GS_MODULE
++		extern void (*g_ps2gs_present_hook)(); // ps6sx2 tvgs12d: the in-game TV's copy rides with this vsync's submit
++		if (g_ps2gs_present_hook)
++			g_ps2gs_present_hook();
++#endif
+ 		ExecuteCommandBuffer(false);
+ 		return PresentResult::FrameSkipped;
+ 	}
+diff --git a/ps5/coreorbis/include-orbis/GSDeviceOrbis.h b/ps5/coreorbis/include-orbis/GSDeviceOrbis.h
+index 14a415a..e467fe8 100755
+--- a/ps5/coreorbis/include-orbis/GSDeviceOrbis.h
++++ b/ps5/coreorbis/include-orbis/GSDeviceOrbis.h
+@@ -1,6 +1,7 @@
+ // Orbis CPU-only GSDevice + GSTexture for the Software renderer.
+ // Presents the SW-rendered frame to a shared display buffer (demo_renderer).
+ #pragma once
++#include <algorithm>
+ 
+ #include "GS/Renderers/Common/GSDevice.h"
+ #include "GS/Renderers/Common/GSTexture.h"
+@@ -171,7 +172,7 @@ public:
+ 		orbis_present_frame(tex->m_data.data(), tex->GetSize2().x, tex->GetSize2().y, tex->m_pitch);
+ 	}
+ 
+-	void DoMerge(GSTexture* sTex[3], GSVector4*, GSTexture* dTex, GSVector4*, const GSRegPMODE& pmode, const GSRegEXTBUF&, u32, const Filter) override
++	void DoMerge(GSTexture* sTex[3], GSVector4* sRect, GSTexture* dTex, GSVector4* dRect, const GSRegPMODE& pmode, const GSRegEXTBUF&, u32, const Filter) override
+ 	{
+ 		if (m_headless)
+ 			return;
+@@ -205,8 +206,27 @@ public:
+ 		// and Interlace() redirects to m_weavebob/m_blend. Those stay empty
+ 		// because the shader stages below are stubs, so carry the pixels
+ 		// forward with a CPU blit now (and in DoInterlace below).
++		// ps6sx2 core: stretch the picked circuit into the merge target with the rects GSRenderer::Merge computed
++		// (sRect = texture coordinates, dRect = target pixels): a 640x224 field fills the 640x448 target. Was a plain
++		// copy, which left the picture in the top half.
+ 		if (live && dTex)
+-			cpu_blit(live, dTex);
++		{
++			GSTextureCPU* d = static_cast<GSTextureCPU*>(dTex);
++			std::fill(d->m_data.begin(), d->m_data.end(), static_cast<u8>(0));
++			const int idx = (live == sTex[1]) ? 1 : 0;
++			if (sRect && dRect)
++			{
++				static int s_rect_logs = 0;
++				if (s_rect_logs++ < 2)
++					printf("[ps6core] merge: circuit %d src %dx%d uv %.3f,%.3f,%.3f,%.3f -> target %dx%d at %.0f,%.0f,%.0f,%.0f\n", idx,
++						static_cast<GSTextureCPU*>(live)->GetSize2().x, static_cast<GSTextureCPU*>(live)->GetSize2().y, sRect[idx].x,
++						sRect[idx].y, sRect[idx].z, sRect[idx].w, d->GetSize2().x, d->GetSize2().y, dRect[idx].x, dRect[idx].y,
++						dRect[idx].z, dRect[idx].w);
++				cpu_stretch(live, sRect[idx], dTex, dRect[idx]);
++			}
++			else
++				cpu_blit(live, dTex);
++		}
+ 	}
+ 	static void cpu_blit(GSTexture* sTex, GSTexture* dTex)
+ 	{
+@@ -232,10 +252,48 @@ public:
+ 		if (sTex && dTex)
+ 			cpu_blit(sTex, dTex);
+ 	}
+-	void DoFXAA(GSTexture*, GSTexture*) override {}
+-	void DoShadeBoost(GSTexture*, GSTexture*, const float[4]) override {}
++	// ps6sx2 core: FXAA and ShadeBoost (the port's pre-sharpen) pass the picture through. They were no-ops, and
++	// GSDevice::ShadeBoost()/FXAA() then present their still-empty target: a black picture on the CPU device.
++	void DoFXAA(GSTexture* sTex, GSTexture* dTex) override { if (sTex && dTex) cpu_blit(sTex, dTex); }
++	void DoShadeBoost(GSTexture* sTex, GSTexture* dTex, const float[4]) override { if (sTex && dTex) cpu_blit(sTex, dTex); }
+ 	bool DoCAS(GSTexture*, GSTexture*, bool, const std::array<u32, NUM_CAS_CONSTANTS>&) override { return false; }
+-	void DoStretchRect(GSTexture*, const GSVector4&, GSTexture*, const GSVector4&, ShaderConvertSelector, Filter) override {}
++	// ps6sx2 core: a nearest-neighbour stretch on the CPU (was a no-op: a resized target kept nothing).
++	void DoStretchRect(GSTexture* sTex, const GSVector4& sRect, GSTexture* dTex, const GSVector4& dRect, ShaderConvertSelector, Filter) override
++	{
++		cpu_stretch(sTex, sRect, dTex, dRect);
++	}
++	static void cpu_stretch(GSTexture* sTex, const GSVector4& sRect, GSTexture* dTex, const GSVector4& dRect)
++	{
++		GSTextureCPU* src = static_cast<GSTextureCPU*>(sTex);
++		GSTextureCPU* dst = static_cast<GSTextureCPU*>(dTex);
++		if (!src || !dst || src->GetFormat2() == GSTexture::Format::UNorm8 || dst->GetFormat2() == GSTexture::Format::UNorm8)
++			return;
++		const int sw = src->GetSize2().x, sh = src->GetSize2().y, dw = dst->GetSize2().x, dh = dst->GetSize2().y;
++		const float fw = dRect.z - dRect.x, fh = dRect.w - dRect.y;
++		const int x0 = std::max(0, static_cast<int>(dRect.x)), y0 = std::max(0, static_cast<int>(dRect.y));
++		const int x1 = std::min(dw, static_cast<int>(dRect.z)), y1 = std::min(dh, static_cast<int>(dRect.w));
++		if (sw <= 0 || sh <= 0 || fw <= 0.0f || fh <= 0.0f || x1 <= x0 || y1 <= y0)
++			return;
++		// whole rows when the width maps 1:1 (the usual merge: a 640x224 field into a 640x448 target)
++		const bool rows = sRect.x == 0.0f && sRect.z == 1.0f && static_cast<int>(dRect.x) == 0 && static_cast<int>(dRect.z) == sw && sw == dw;
++		for (int y = y0; y < y1; y++)
++		{
++			const float v = sRect.y + (sRect.w - sRect.y) * ((static_cast<float>(y) - dRect.y + 0.5f) / fh);
++			const int sy = std::clamp(static_cast<int>(v * static_cast<float>(sh)), 0, sh - 1);
++			const u32* srow = reinterpret_cast<const u32*>(src->m_data.data() + static_cast<size_t>(sy) * src->m_pitch);
++			u32* drow = reinterpret_cast<u32*>(dst->m_data.data() + static_cast<size_t>(y) * dst->m_pitch);
++			if (rows)
++			{
++				std::memcpy(drow, srow, static_cast<size_t>(sw) * 4);
++				continue;
++			}
++			for (int x = x0; x < x1; x++)
++			{
++				const float u = sRect.x + (sRect.z - sRect.x) * ((static_cast<float>(x) - dRect.x + 0.5f) / fw);
++				drow[x] = srow[std::clamp(static_cast<int>(u * static_cast<float>(sw)), 0, sw - 1)];
++			}
++		}
++	}
+ 	void UpdateCLUTTexture(GSTexture*, float, u32, u32, GSTexture*, u32, u32) override {}
+ 	void ConvertToIndexedTexture(GSTexture*, float, u32, u32, u32, u32, GSTexture*, u32, u32) override {}
+ 	void FilteredDownsampleTexture(GSTexture*, GSTexture*, u32, const GSVector2i&, const GSVector4&) override {}
+diff --git a/ps5/coreorbis/orbis-shims/ProsperoAudio.cpp b/ps5/coreorbis/orbis-shims/ProsperoAudio.cpp
+index 5204d53..c9d035a 100755
+--- a/ps5/coreorbis/orbis-shims/ProsperoAudio.cpp
++++ b/ps5/coreorbis/orbis-shims/ProsperoAudio.cpp
+@@ -28,6 +28,8 @@ int sceAudioOutInit(void);
+ int sceAudioOutOpen(int userId, int type, int index, unsigned int len, unsigned int freq, unsigned int param);
+ int sceAudioOutOutput(int handle, const void* p);
+ int sceAudioOutClose(int handle);
++void orbis_audio_thread_begin(void) __attribute__((weak));
++int orbis_audio_grain(const float* buf, unsigned frames) __attribute__((weak));
+ }
+ 
+ namespace
+@@ -76,13 +78,19 @@ private:
+   static constexpr u32 GRAIN = 256;
+   void Run()
+   {
++    if (orbis_audio_thread_begin) // ps6sx2 core: its own priority for this thread (weak: the app has none)
++      orbis_audio_thread_begin();
+     alignas(64) float buf[GRAIN * 2];
+     while (!m_quit.load(std::memory_order_relaxed))
+     {
+       if (m_paused)
+         std::memset(buf, 0, sizeof(buf));
+       else
++      {
+         ReadFrames(buf, GRAIN);
++        if (orbis_audio_grain && orbis_audio_grain(buf, GRAIN)) // ps6sx2 core: sent on, this port plays silence
++          std::memset(buf, 0, sizeof(buf));
++      }
+       sceAudioOutOutput(m_handle, buf); // blocks until the previous grain has been consumed
+     }
+   }
